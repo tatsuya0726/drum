@@ -1,3 +1,4 @@
+import { youtubeEmbed } from './youtube-link.js';
 import { recordTab } from './tab-audio.js';
 // 曲のファイルからドラム譜を作る画面: 読み込み → 解析 (別スレッド) → テンポや小節の頭を確かめる → Guitar Pro 形式で保存
 import { FPS, SR, barsBpm, estimateTempo, trackBeats, transcribe } from '../transcribe/core.js';
@@ -77,9 +78,38 @@ export function initSongImport({ player, toast, renderScore }) {
     dlg.classList.remove('hidden');
     document.body.classList.add('modal-open');
   }
+  function clearVideo() {
+    $('si-player').replaceChildren();
+    $('si-embedded').classList.add('hidden');
+  }
+  $('si-link').onsubmit = e => {
+    e.preventDefault();
+    const src = youtubeEmbed($('si-url').value);
+    if (!src) {
+      $('si-warning').textContent = 'YouTube の動画リンクを確認してください';
+      return;
+    }
+    const frame = document.createElement('iframe');
+    frame.src = src;
+    frame.title = 'YouTube 動画';
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    frame.allow = 'encrypted-media; picture-in-picture';
+    $('si-player').replaceChildren(frame);
+    $('si-source').classList.add('hidden');
+    $('si-embedded').classList.remove('hidden');
+    $('si-controls').classList.remove('hidden');
+    $('si-current-error').textContent = '';
+    $('si-warning').textContent = '';
+    dlg.scrollTop = 0;
+  };
+  $('si-back').onclick = () => {
+    clearVideo();
+    $('si-source').classList.remove('hidden');
+  };
   let capture;
   function close() {
     capture?.abort();
+    clearVideo();
     $('si-stop').classList.add('hidden');
     $('si-source').classList.add('hidden');
     stopAudition();
@@ -98,7 +128,9 @@ export function initSongImport({ player, toast, renderScore }) {
     $('si-result').classList.add('hidden');
     $('si-progress').classList.add('hidden');
     $('si-source').classList.remove('hidden');
-    $('si-share').classList.toggle('hidden', !(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder));
+    const canShare = !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
+    $('si-share').classList.toggle('hidden', !canShare);
+    $('si-unsupported').classList.toggle('hidden', canShare);
     open();
   };
   $('si-pick').onclick = () => $('song-input').click();
@@ -112,9 +144,12 @@ export function initSongImport({ player, toast, renderScore }) {
       $('si-warning').textContent = 'YouTube で動画を開いてから拡張機能を押してください';
     }
   }
-  $('si-direct').onclick = () => startRecording(true);
-  $('si-record').onclick = () => startRecording(false);
-  async function startRecording(youtube) {
+  $('si-direct').onclick = () => startRecording('extension');
+  $('si-record').onclick = () => startRecording('other');
+  $('si-current').onclick = () => startRecording('current');
+  async function startRecording(mode) {
+    const current = mode === 'current';
+    if (current) $('si-controls').classList.add('hidden');
     capture = new AbortController();
     const { signal } = capture;
     $('si-source').classList.add('hidden');
@@ -122,19 +157,20 @@ export function initSongImport({ player, toast, renderScore }) {
       const file = await recordTab((stop, manual) => {
         $('si-stop').onclick = stop;
         $('si-stop').classList.remove('hidden');
-        $('si-file').textContent = youtube && !manual
+        $('si-file').textContent = mode === 'extension' && !manual
           ? 'YouTube の音声を録音中です。曲が終わったら上のボタンを押してください。約15分で自動停止します。'
           : '録音中… YouTube を再生してください。約15分で自動停止します。';
-      }, signal, youtube);
+      }, signal, mode);
       if (file && !signal.aborted) {
+        clearVideo();
         $('si-direct').classList.add('hidden');
         importSong(file);
       }
     } catch (err) {
       if (signal.aborted) return;
       $('si-file').textContent = '';
-      $('si-source').classList.remove('hidden');
-      $('si-warning').textContent = err instanceof DOMException ? '共有を開始できませんでした' : err.message;
+      $(current ? 'si-controls' : 'si-source').classList.remove('hidden');
+      $(current ? 'si-current-error' : 'si-warning').textContent = err instanceof DOMException ? '共有を開始できませんでした' : err.message;
     } finally {
       if (!signal.aborted) $('si-stop').classList.add('hidden');
     }

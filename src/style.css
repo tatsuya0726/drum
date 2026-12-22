@@ -2849,3 +2849,26 @@ body.modal-open {
 .song-only.hidden {
   display: none;
 }
+
+#si-link {
+  display: grid;
+  gap: 10px;
+}
+#si-url {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  font-size: 16px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+#si-player iframe {
+  display: block;
+  border: 0;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  background: black;
+}

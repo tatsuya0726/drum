@@ -465,19 +465,33 @@
           <p>動画のドラムを聴き取り、Guitar Pro 用の譜面（.gp5）にします。</p>
           <p class="note">自分の動画や利用許可のある動画を使ってください。処理はこの端末内だけで行います。</p>
           <button class="btn btn-accent hidden" id="si-direct">YouTube を再生して録音開始</button>
-          <button class="btn" id="si-pick">動画を選ぶ</button>
-          <p class="note">MP4・MOV など、15分以内。自分の YouTube 動画は YouTube Studio から保存して選べます。</p>
           <div id="si-share" class="hidden">
-            <p>または、別のタブで YouTube を開き、曲の始めで一時停止します。</p>
-            <button class="btn" id="si-record">タブの音声を録音</button>
-            <p class="note">YouTube のタブを選び、音声の共有をオンにしてから再生してください。</p>
+            <form id="si-link">
+              <label for="si-url">YouTube のリンク</label>
+              <input id="si-url" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" required />
+              <button class="btn btn-accent">アプリ内で動画を開く</button>
+            </form>
+            <p class="note">PC 版 Chrome 推奨。動画を開くと YouTube に接続します。</p>
+            <details>
+              <summary>アプリ内で再生できないとき</summary>
+              <p class="note">別のタブで YouTube を開き、そのタブを音声付きで共有してください。</p>
+              <button class="btn" id="si-record">別のタブの音声を録音</button>
+            </details>
           </div>
-          <details class="note">
-            <summary>PC の Chrome で YouTube から直接作る</summary>
-            <p><a href="./drum-youtube.zip" download>拡張機能をダウンロード</a>して ZIP を展開します。Chrome の拡張機能の管理画面で「デベロッパー モード」をオンにし、「パッケージ化されていない拡張機能を読み込む」で展開したフォルダを選びます。</p>
-            <p>YouTube で曲の始めに一時停止し、拡張機能の「Drum Level Up」を押します。開いた画面で録音を開始し、曲が終わったら録音を終了してください。</p>
-          </details>
+          <p class="note hidden" id="si-unsupported">このブラウザではタブの音声を共有できません。動画を選ぶか、PC 版 Chrome でリンクを開いてください。</p>
+          <p><button class="btn" id="si-pick">端末の動画を選ぶ</button></p>
+          <p class="note">MP4・MOV など、15分以内。</p>
           <p class="note" id="si-warning" role="alert"></p>
+        </div>
+        <div id="si-embedded" class="hidden">
+          <div id="si-player"></div>
+          <div id="si-controls">
+            <p>曲の始めで一時停止してから、録音を開始します。</p>
+            <p class="note">共有画面で「このタブ」（Drum Level Up）を選び、タブの音声も共有してください。映像は保存しません。</p>
+            <button class="btn btn-accent" id="si-current">このタブを録音</button>
+            <button class="btn" id="si-back">戻る</button>
+            <p class="note" id="si-current-error" role="alert"></p>
+          </div>
         </div>
         <button class="btn hidden" id="si-stop">録音を終えて譜面を作る</button>
         <p class="note" id="si-file"></p>

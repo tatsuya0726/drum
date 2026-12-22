@@ -75,3 +75,5 @@ npm run build
 
 ## YouTube 用 Chrome 拡張機能
 `extension/` の3ファイルをビルド時に `scripts/extension.mjs` で dist/drum-youtube.zip にまとめる。公開先の URL は manifest.json と worker.js で指定。Chrome の tabCapture で取得した一時 ID を採譜タブだけに渡し、src/game/youtube.js と tab-audio.js で音声を扱う。変更後は展開した拡張機能の更新が必要。
+
+通常の入口は拡張機能不要。youtube-link.js で共有 URL を埋め込み用に変換し、song-import.js でプレーヤーを表示する。PC 版 Chrome の「このタブ」の音声共有を使う。埋め込み不可の場合は別タブ、iPhone は動画ファイルを使う。

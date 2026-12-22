@@ -1,15 +1,18 @@
 import { youtubeAudio } from './youtube.js';
 // 共有の映像は録画せず、タブの音声だけを端末内に保持する。
-export async function recordTab(onReady, signal, youtube = false) {
-  const source = youtube ? await youtubeAudio(signal) : null;
+export async function recordTab(onReady, signal, mode = 'other') {
+  const current = mode === 'current';
+  const source = mode === 'extension' ? await youtubeAudio(signal) : null;
   const stream = source?.stream ?? await navigator.mediaDevices.getDisplayMedia({
-    video: { displaySurface: 'browser' }, audio: true, selfBrowserSurface: 'exclude', systemAudio: 'exclude',
+    video: { displaySurface: 'browser' }, audio: { suppressLocalAudioPlayback: false }, systemAudio: 'exclude',
+    preferCurrentTab: current, selfBrowserSurface: current ? 'include' : 'exclude',
   });
   try {
     if (signal.aborted) return;
     const [video] = stream.getVideoTracks();
     const [audio] = stream.getAudioTracks();
     if (!audio || (!source && video.getSettings().displaySurface !== 'browser')) {
+      if (current) throw new Error('このタブを選び、音声の共有をオンにしてください');
       throw new Error('YouTube のタブを選び、タブの音声も共有してください');
     }
     const recorder = new MediaRecorder(new MediaStream([audio]));
