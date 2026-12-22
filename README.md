@@ -52,6 +52,8 @@
 
 ## 開発
 
+別の AI や開発者に引き継ぐときは、まず [AGENTS.md](AGENTS.md) を読んでください。
+
 ```bash
 npm install
 npm run dev      # 開発サーバー
