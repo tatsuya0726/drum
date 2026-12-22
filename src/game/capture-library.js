@@ -9,13 +9,13 @@ export function download(blob, name) {
 }
 
 export function audioName(title, type) {
-  const extension = type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
+  const extension = type.includes('mpeg') ? 'mp3' : type.includes('mp4') ? 'm4a' : type.includes('ogg') ? 'ogg' : 'webm';
   return title + '.' + extension;
 }
 
 export function newCapture(file, title) {
   return {
-    id: 'yt:' + crypto.randomUUID(),
+    id: 'yt:' + Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join(''),
     created: Date.now(),
     title: title.trim().slice(0, 120) || 'YouTube',
     blob: file,
@@ -61,6 +61,7 @@ export function initCaptures(container, analyze, toast) {
         }
         if (row.scored) button('譜面 .gp5', entry => download(entry.gp5, entry.title + '.gp5'));
         button('音声を保存', entry => download(entry.blob, audioName(entry.title, entry.blob.type)));
+        if (row.drums) button('ドラムを保存', entry => download(entry.drums, entry.title + '-drums.mp3'));
         button('再採譜', analyze);
         button('削除', async () => {
           if (!confirm('「' + row.title + '」の音声と譜面をアプリから削除しますか？')) return;

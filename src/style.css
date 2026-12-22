@@ -2911,3 +2911,26 @@ body.modal-open {
 #si-stored.hidden {
   display: none;
 }
+
+.si-pc {
+  padding: 12px;
+  margin: 12px 0;
+  background: var(--surface-2);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.si-pc summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.si-pc img {
+  display: block;
+  background: white;
+  margin: 10px auto;
+}
+#si-stored {
+  flex-wrap: wrap;
+}
+#si-storage {
+  min-width: 150px;
+}

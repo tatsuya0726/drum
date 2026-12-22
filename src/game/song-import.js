@@ -1,3 +1,4 @@
+import { connectPC, fetchSong } from './pc-import.js';
 import { youtubeEmbed } from './youtube-link.js';
 import { audioName, download, initCaptures, newCapture } from './capture-library.js';
 import { saveSong, attachScore } from './songs.js';
@@ -13,20 +14,23 @@ const $ = (id) => document.getElementById(id);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** 曲のファイル → モノラル (テンポ用の 22050Hz と、AI 用の 44100Hz) */
-async function decodeToMono(file) {
+async function decodeToMono(file, drums) {
   const data = await file.arrayBuffer();
   const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const decoded = await new Off(1, 1, AI_SR).decodeAudioData(data);
   if (decoded.duration > 15 * 60) throw new Error('15分より長い曲は読み込めません');
-  const render = async (rate) => {
-    const off = new Off(1, Math.ceil(decoded.duration * rate), rate);
+  const render = async (rate, buffer) => {
+    const off = new Off(1, Math.ceil(buffer.duration * rate), rate);
     const src = off.createBufferSource();
-    src.buffer = decoded;
+    src.buffer = buffer;
     src.connect(off.destination); // ステレオはここで 1チャンネルにまとまる
     src.start();
     return (await off.startRendering()).getChannelData(0);
   };
-  return { mono: await render(SR), mono44: await render(AI_SR) };
+  // テンポは原曲から求め、打音の認識にだけ分離した音を使う。
+  const mono = await render(SR, decoded);
+  const hits = drums ? await new Off(1, 1, AI_SR).decodeAudioData(await drums.arrayBuffer()) : decoded;
+  return { mono, mono44: await render(AI_SR, hits) };
 }
 
 function analyzeInWorker({ mono, mono44 }, onProgress) {
@@ -78,7 +82,31 @@ export function initSongImport({ player, toast, renderScore }) {
   const dlg = $('songimp');
 
   identifyTab();
-  let video;
+  let video, pc;
+  const canShare = !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
+  function showModes() {
+    $('si-share').classList.toggle('hidden', !pc && !canShare);
+    $('si-unsupported').classList.toggle('hidden', !!pc || canShare);
+    $('si-other').classList.toggle('hidden', !canShare);
+    $('si-share-tip').classList.toggle('hidden', !!pc);
+    $('si-connected').classList.toggle('hidden', !pc);
+    $('si-setup').classList.toggle('hidden', !!pc);
+    $('si-split-row').classList.toggle('hidden', !pc?.split);
+    $('si-split-help').classList.toggle('hidden', !pc || pc.split);
+  }
+  connectPC().then(info => {
+    if (!info) return;
+    pc = info;
+    if (pc.qr) {
+      $('si-pair').querySelector('img').src = pc.qr;
+      $('si-pair').classList.remove('hidden');
+      $('si-pair').open = true;
+    }
+    $('si-video').click();
+  }).catch(() => {
+    $('si-video').click();
+    $('si-warning').textContent = 'PC 版を起動し直して、新しいリンクまたは QR コードから開いてください。';
+  });
   const refreshCaptures = initCaptures($('si-library'), entry => {
     if (!$('si-source').classList.contains('hidden')) return importSong(entry.blob, entry);
   }, toast);
@@ -97,6 +125,10 @@ export function initSongImport({ player, toast, renderScore }) {
     const src = youtubeEmbed($('si-url').value);
     if (!src) {
       $('si-warning').textContent = 'YouTube の動画リンクを確認してください';
+      return;
+    }
+    if (pc) {
+      importFromPC(src);
       return;
     }
     video = embedPlayer($('si-player'), src);
@@ -137,9 +169,7 @@ export function initSongImport({ player, toast, renderScore }) {
     $('si-result').classList.add('hidden');
     $('si-progress').classList.add('hidden');
     $('si-source').classList.remove('hidden');
-    const canShare = !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
-    $('si-share').classList.toggle('hidden', !canShare);
-    $('si-unsupported').classList.toggle('hidden', canShare);
+    showModes();
     open();
   };
   $('si-pick').onclick = () => $('song-input').click();
@@ -192,21 +222,7 @@ export function initSongImport({ player, toast, renderScore }) {
       clearVideo();
       $('si-direct').classList.add('hidden');
       $('si-stop').classList.add('hidden');
-      status('録音した音声を端末に保存しています…');
-      try {
-        await saveSong(entry);
-      } catch {
-        entry.unsaved = true;
-      }
-      if (signal.aborted) return;
-      if (current && $('si-download').checked) {
-        try {
-          download(file, audioName(entry.title, file.type));
-        } catch {
-          toast('音声は「音声を保存」から取り出してください', 4000);
-        }
-      }
-      importSong(file, entry);
+      await saveAndAnalyze(entry, current, signal);
     } catch (err) {
       if (signal.aborted) return;
       if (current && !$('si-stop').classList.contains('hidden')) {
@@ -224,12 +240,60 @@ export function initSongImport({ player, toast, renderScore }) {
     }
   }
 
+  async function importFromPC(src) {
+    capture = new AbortController();
+    const { signal } = capture;
+    const split = pc.split && $('si-split').checked;
+    $('si-source').classList.add('hidden');
+    $('si-progress').classList.remove('hidden');
+    setProgress(0, 'PC に接続しています…');
+    dlg.scrollTop = 0;
+    try {
+      const result = await fetchSong(src, split, signal, text => setProgress(0, text));
+      if (signal.aborted) return;
+      const entry = newCapture(result.mix, result.title);
+      if (result.drums) {
+        entry.drums = result.drums;
+        entry.backing = result.backing;
+      }
+      if (split && !entry.drums) entry.splitFailed = true;
+      await saveAndAnalyze(entry, true, signal);
+    } catch (err) {
+      if (signal.aborted) return;
+      $('si-progress').classList.add('hidden');
+      $('si-source').classList.remove('hidden');
+      $('si-warning').textContent = err instanceof TypeError
+        ? 'PC と接続できません。PC 版が起動中か、同じ Wi-Fi かを確認してください。' : err.message;
+    }
+  }
+
+  async function saveAndAnalyze(entry, autoDownload, signal) {
+    $('si-file').textContent = '音声を端末に保存しています…';
+    try {
+      await saveSong(entry);
+    } catch {
+      entry.unsaved = true;
+    }
+    if (signal.aborted) return;
+    if (autoDownload && $('si-download').checked) {
+      try {
+        download(entry.blob, audioName(entry.title, entry.blob.type));
+      } catch {
+        toast('音声は「音声を保存」から取り出してください', 4000);
+      }
+    }
+    await importSong(entry.blob, entry);
+  }
+
   $('song-input').addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (file) importSong(file);
   });
 
+  $('si-drums').onclick = () => {
+    if (st.entry?.drums) download(st.entry.drums, st.entry.title + '-drums.mp3');
+  };
   $('si-audio').onclick = () => {
     const entry = st.entry;
     if (entry) download(entry.blob, audioName(entry.title, entry.blob.type));
@@ -237,6 +301,7 @@ export function initSongImport({ player, toast, renderScore }) {
 
   async function importSong(file, entry = null) {
     st.entry = entry;
+    $('si-drums').classList.toggle('hidden', !entry?.drums);
     $('si-stored').classList.toggle('hidden', !entry);
     if (entry) {
       $('si-storage').textContent = entry.unsaved
@@ -248,6 +313,8 @@ export function initSongImport({ player, toast, renderScore }) {
     st.shift = 0;
     st.view = 0;
     $('si-file').textContent = entry?.title ?? file.name;
+    if (entry?.splitFailed) $('si-file').textContent += ' · ドラム分離ができなかったため、原曲で採譜します。';
+    if (entry?.drums) $('si-file').textContent += ' · ドラム分離済み';
     $('si-name').value = entry?.title ?? file.name.replace(/\.[^.]+$/, '');
     $('si-result').classList.add('hidden');
     $('si-progress').classList.remove('hidden');
@@ -261,7 +328,7 @@ export function initSongImport({ player, toast, renderScore }) {
         if (st.file !== file) return;
         st.file = file = sound;
       }
-      const audio = await decodeToMono(file);
+      const audio = await decodeToMono(file, entry?.drums);
       if (st.file !== file) return;
       setProgress(0.05, 'ドラムの音を探しています…');
       const res = await analyzeInWorker(audio, (p) => st.file === file && setProgress(0.05 + p * 0.9, 'ドラムの音を探しています…'));
@@ -333,6 +400,8 @@ export function initSongImport({ player, toast, renderScore }) {
       ? `${st.bars.length}小節 · ${notes}音${st.act ? '' : ' (AI を読み込めなかったので、簡易的な読み取りです。通信を確かめてやり直してください)'}`
       : 'ドラムの音が見つかりませんでした。感度を上げてみてください';
     $('si-save').disabled = !st.phrases.length;
+    $('si-repeat').classList.toggle('hidden', !st.phrases.length);
+    $('si-repeat').textContent = st.entry?.backing ? 'ドラムなしの伴奏で反復練習' : '原曲で反復練習';
     showPreview(Math.min(st.view, Math.max(0, st.phrases.length - 1)));
   }
 
@@ -360,49 +429,75 @@ export function initSongImport({ player, toast, renderScore }) {
   let audition = null;
   function stopAudition() {
     if (!audition) return;
-    try {
-      audition.src.stop();
-    } catch {
-      // 無視
-    }
+    audition.src?.stop();
     if (player.playing) player.stop();
+    audition.button.textContent = audition.label;
     audition = null;
-    $('si-play').textContent = '原曲と重ねて試聴';
   }
-  $('si-play').addEventListener('click', async () => {
-    if (audition) {
-      stopAudition();
-      return;
-    }
+
+  async function auditionPart(repeat) {
+    const button = $(repeat ? 'si-repeat' : 'si-play');
+    const stopping = audition?.button === button;
+    stopAudition();
     const ph = st.phrases[st.view];
-    if (!ph) return;
-    player.ensureContext();
-    player.resume();
-    const ctx = player.ctx;
-    const buf = st.buffer?.file === st.file ? st.buffer.buf : await ctx.decodeAudioData(await st.file.arrayBuffer());
-    st.buffer = { file: st.file, buf };
-    const bpm = barsBpm(ph.bars);
-    player.setScore({ timeSig: { beats: 4, beatUnit: 4 }, measures: ph.bars.map((b) => ({ grid: b.grid, notes: b.notes })) });
-    player.seq.bpm = bpm;
-    player.seq.metronome = false;
-    player.seq.loop = { enabled: false, start: 0, end: 0 };
-    player.countIn = false;
-    player.drumsMuted = false;
-    await Promise.race([player.preload(), new Promise((r) => setTimeout(r, 2000))]);
-    player.play(0);
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const g = ctx.createGain();
-    g.gain.value = 0.8;
-    src.connect(g);
-    g.connect(player.synth.master);
-    src.start(player.startTime, ph.bars[0].start, ph.bars[ph.bars.length - 1].end - ph.bars[0].start);
-    audition = { src };
-    $('si-play').textContent = '止める';
-    src.onended = () => {
-      if (audition?.src === src) stopAudition();
-    };
-  });
+    if (stopping || !ph) return;
+    const current = { button, label: button.textContent };
+    audition = current;
+    button.textContent = '止める';
+    try {
+      player.ensureContext();
+      player.resume();
+      const ctx = player.ctx;
+      const file = (repeat && st.entry?.backing) || st.file;
+      if (st.buffer?.file !== file) {
+        st.buffer = null;
+        const buf = await ctx.decodeAudioData(await file.arrayBuffer());
+        if (audition !== current) return;
+        st.buffer = { file, buf };
+      }
+      const buf = st.buffer.buf;
+      const start = Math.max(0, ph.bars[0].start);
+      const end = Math.min(buf.duration, ph.bars.at(-1).end);
+      if (end <= start) throw new Error();
+      if (!repeat) {
+        await Promise.race([player.preload(), new Promise(r => setTimeout(r, 2000))]);
+        if (audition !== current) return;
+        player.setScore({ timeSig: { beats: 4, beatUnit: 4 }, measures: ph.bars.map(b => ({ grid: b.grid, notes: b.notes })) });
+        player.seq.bpm = barsBpm(ph.bars);
+        player.seq.metronome = false;
+        player.seq.loop = { enabled: false, start: 0, end: 0 };
+        player.countIn = false;
+        player.drumsMuted = false;
+        player.play(0);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const g = ctx.createGain();
+      g.gain.value = 0.8;
+      src.connect(g);
+      g.connect(player.synth.master);
+      src.onended = () => {
+        g.disconnect();
+        if (audition === current) stopAudition();
+      };
+      if (repeat) {
+        src.loop = true;
+        src.loopStart = start;
+        src.loopEnd = end;
+        src.start(0, start);
+      } else {
+        src.start(player.startTime, start, end - start);
+      }
+      current.src = src;
+    } catch {
+      if (audition === current) {
+        stopAudition();
+        toast('この区間を再生できませんでした', 3500);
+      }
+    }
+  }
+  $('si-play').onclick = () => auditionPart(false);
+  $('si-repeat').onclick = () => auditionPart(true);
 
   function makeScore(name) {
     const bytes = writeGp5({ title: name, bpm: barsBpm(st.bars), bars: st.bars });

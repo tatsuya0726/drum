@@ -465,21 +465,39 @@
           <p>動画のドラムを聴き取り、Guitar Pro 用の譜面（.gp5）にします。</p>
           <p class="note">自分の動画や利用許可のある動画を使ってください。録音と譜面はこの端末のアプリ内に保存します。</p>
           <button class="btn btn-accent hidden" id="si-direct">YouTube を再生して録音開始</button>
+          <details id="si-setup" class="si-pc">
+            <summary>動画を再生せずに採譜する（PC 版）</summary>
+            <p>PC と同じ Wi-Fi の iPhone でも使えます。音声は自宅の PC で取得します。</p>
+            <a class="btn" href="./drum-pc.zip" download>PC 版をダウンロード</a>
+            <p class="note">PC に Python 3.11 または 3.12 を入れ、ZIP を展開します。Windows は Start.bat、Mac はターミナルで python3 start.py を実行してください。スマホで使うときは起動時に「2」を選び、PC に表示される QR コードを読み取ります。</p>
+            <p class="note">PC 版と公開サイトでは保存場所が異なります。自宅の信頼できる Wi-Fi でのみ使ってください。</p>
+          </details>
+          <div class="hidden si-pc" id="si-connected">
+            <strong>PC 接続中 · 再生や画面共有は不要です</strong>
+            <p class="note">取得が許可された15分以内の公開動画に対応。原曲を MP3 で保存し、Guitar Pro 用の譜面を作ります。</p>
+            <p class="note hidden" id="si-split-help">起動時に「3」を選ぶと、ドラム分離と伴奏での反復練習も使えます。</p>
+            <details class="hidden" id="si-pair">
+              <summary>iPhone で開く</summary>
+              <img alt="スマホ接続用 QR コード" width="210" height="210" />
+              <p class="note">同じ Wi-Fi で読み取ってください。接続用の画像は他の人に見せないでください。</p>
+            </details>
+          </div>
           <div id="si-share" class="hidden">
             <form id="si-link">
               <label for="si-url">YouTube のリンク</label>
               <input id="si-url" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" required />
+              <label class="si-audio-option hidden" id="si-split-row"><input type="checkbox" id="si-split" checked /> ドラムを分離して採譜（時間がかかります）</label>
               <label class="si-audio-option"><input type="checkbox" id="si-download" checked /> 音声ファイルも自動ダウンロード</label>
               <button class="btn btn-accent">音声を保存して自動採譜</button>
             </form>
-            <p class="note">PC 版 Chrome の共有画面で「このタブ」を音声付きで共有してください。YouTube に接続し、再生が終わると自動で採譜します（最長約15分）。</p>
-            <details>
+            <p class="note" id="si-share-tip">PC 版 Chrome の共有画面で「このタブ」を音声付きで共有してください。YouTube に接続し、再生が終わると自動で採譜します（最長約15分）。</p>
+            <details id="si-other">
               <summary>アプリ内で再生できないとき</summary>
               <p class="note">別のタブで YouTube を開き、そのタブを音声付きで共有してください。</p>
               <button class="btn" id="si-record">別のタブの音声を録音</button>
             </details>
           </div>
-          <p class="note hidden" id="si-unsupported">このブラウザではタブの音声を共有できません。動画を選ぶか、PC 版 Chrome でリンクを開いてください。</p>
+          <p class="note hidden" id="si-unsupported">このブラウザではタブの音声を共有できません。上の PC 版と接続するか、端末の動画を選んでください。</p>
           <p><button class="btn" id="si-pick">端末の動画を選ぶ</button></p>
           <p class="note">MP4・MOV など、15分以内。</p>
           <p class="note" id="si-warning" role="alert"></p>
@@ -500,6 +518,7 @@
         <div class="hidden" id="si-stored">
           <span id="si-storage" role="status"></span>
           <button class="btn small" id="si-audio">音声を保存</button>
+          <button class="btn small hidden" id="si-drums">ドラムを保存</button>
         </div>
         <div class="si-progress" id="si-progress"><div class="si-bar"><i id="si-bar"></i></div><span id="si-status"></span></div>
         <div class="hidden" id="si-result">
@@ -515,6 +534,7 @@
             </div>
             <div class="si-notation" id="si-notation"></div>
             <button class="btn" id="si-play">原曲と重ねて試聴</button>
+            <button class="btn hidden" id="si-repeat">原曲で反復練習</button>
           </div>
           <label class="si-row"><span>名前</span><input id="si-name" type="text" /></label>
           <p class="note">AI が音から自動で読み取るので、間違いもあります (特にタムとジャズ)。試聴して、テンポが倍・半分になっていたり小節の頭がずれていたりしたら上のボタンで直してください。細かい音は、保存したファイルを Guitar Pro で開いて直せます。4/4拍子の曲向けです。曲はこの端末の中だけで処理され、どこにも送信されません。</p>

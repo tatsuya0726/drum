@@ -119,7 +119,7 @@ export class SongSync {
 // 以前の練習用原曲と混ぜないよう、録音だけをキーの範囲で抽出する。
 export const listCaptures = () => run('readonly', store =>
   store.getAll(IDBKeyRange.bound('yt:', 'yt;', false, true))
-).then(rows => rows.map(({ id, created, title, gp5 }) => ({ id, created, title, scored: !!gp5 }))
+).then(rows => rows.map(({ id, created, title, gp5, drums }) => ({ id, created, title, scored: !!gp5, drums: !!drums }))
   .sort((a, b) => b.created - a.created));
 
 // 採譜中に別のタブで削除された音声を復活させない。

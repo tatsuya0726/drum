@@ -12,7 +12,7 @@
 
 ## 技術の概要
 
-- Vite + 素の JavaScript (フレームワークなし)。サーバーはなく、すべてブラウザの中で処理する。
+- Vite + 素の JavaScript (フレームワークなし)。GitHub Pages 公開版はブラウザ内で処理する。任意の PC 版だけ音声取得・分離用のローカルサーバーを使う。
 - 音符の位置は tick で表し、1拍 = `PPQ` = 240 (`src/drums.js`)。16分 = 60、3連8分 = 80、5連 = 48。古い保存データ (1拍 = 48) は `src/library.js` で読み込み時に変換する。
 - 譜面データ: `{ timeSig, bpm, measures: [{ grid, notes: [{ tick, inst, vel }] }] }`。`inst` は `src/drums.js` の一覧 (kick / snare / hhc / hho / ride / crash / tom1〜3 など)。
 - 保存先: 譜面・設定・お気に入りは localStorage (`drum-practice:*`)、録音・録画と曲は IndexedDB。端末の外には送らない。
@@ -60,7 +60,7 @@
 - iPhone の実機で「曲から作る」が動くか、かかる時間 (PC の Chromium では2分の曲で約9秒)、`.gp5` を保存できるか。
 - `.gp5` を本物の Guitar Pro で開く確認 (PyGuitarPro での読み込みは確認済み)。
 - 強弱 (ゴーストノート)、オープンハイハット、タムの高低は区別しない。4/4 拍子だけに対応。1曲を通して1つのテンポで書き出す。
-- YouTube のリンクからのダウンロードは希望があったが、YouTube の規約と著作権の問題があるため作っていない。手元の動画は video-audio.js で音声を抽出。PC の対応ブラウザでは tab-audio.js で共有したタブの音声だけを録音できる。
+- YouTube のリンクからの直接取得は PC 版のみ。取得・利用が許可された公開動画に限る。手元の動画は video-audio.js で音声を抽出。PC の対応ブラウザでは tab-audio.js で共有したタブの音声だけを録音できる。
 
 ## 作業のしかた
 
@@ -68,6 +68,7 @@
 npm ci
 npm run dev
 npm test          # 全部通ってから push する
+python3 -B -m unittest discover -s tests
 npm run build
 ```
 
@@ -81,3 +82,8 @@ npm run build
 ### YouTube の自動採譜・保存
 - リンクからの録音は youtube-player.js で YouTube IFrame API を読み込み、共有許可後に再生し、終了を受けて録音を止める。録音は約15分まで。自動再生や埋め込みができない場合は手動操作に切り替える。
 - 音声を先に songs.js の IndexedDB に保存し、採譜成功後に .gp5 を同じ項目に追加する。ID が yt: で始まる録音だけを capture-library.js で一覧にする。既存の練習用原曲には触らない。リンクからの録音は音声の自動ダウンロードも選べる。補正後の譜面の書き出しは手動。
+
+### 家庭内 PC 版
+- `npm run build` の最後に scripts/pc-package.mjs で dist/drum-pc.zip を作る。公開版にサーバーはない。PC 版は pc/start.py が専用の仮想環境を用意し、pc/server.py が同じビルドを配信する。自宅 Wi-Fi の接続は任意。接続キーは起動時に生成する。接続 URL・QR・音源は公開しない。
+- 取得は pc/audio.py（yt-dlp と FFmpeg）。任意の Demucs でドラムと伴奏に分離。src/game/pc-import.js から同一オリジンの API だけを呼ぶ。テンポは原曲、ADTOF の打音認識は分離成功時のみドラム音源を使う。PC 版も .gp5 はブラウザで作成する。
+- 開発時はビルド後に `python3 pc/start.py`。配布前に ZIP に英語アプリや仮想環境・ユーザーのファイルが入っていないことを確認する。
