@@ -1,5 +1,8 @@
 import { youtubeEmbed } from './youtube-link.js';
-import { recordTab } from './tab-audio.js';
+import { audioName, download, initCaptures, newCapture } from './capture-library.js';
+import { saveSong, attachScore } from './songs.js';
+import { embedPlayer } from './youtube-player.js';
+import { identifyTab, recordTab } from './tab-audio.js';
 // 曲のファイルからドラム譜を作る画面: 読み込み → 解析 (別スレッド) → テンポや小節の頭を確かめる → Guitar Pro 形式で保存
 import { FPS, SR, barsBpm, estimateTempo, trackBeats, transcribe } from '../transcribe/core.js';
 import { AI_SR, pickHits } from '../transcribe/adtof.js';
@@ -74,12 +77,19 @@ export function initSongImport({ player, toast, renderScore }) {
   const st = { file: null, feat: null, act: null, bpm: 120, beats: [], shift: 0, sens: 0.5, result: null, phrases: [], view: 0, auditing: false };
   const dlg = $('songimp');
 
+  identifyTab();
+  let video;
+  const refreshCaptures = initCaptures($('si-library'), entry => {
+    if (!$('si-source').classList.contains('hidden')) return importSong(entry.blob, entry);
+  }, toast);
+
   function open() {
     dlg.classList.remove('hidden');
     document.body.classList.add('modal-open');
   }
   function clearVideo() {
-    $('si-player').replaceChildren();
+    video?.destroy();
+    video = null;
     $('si-embedded').classList.add('hidden');
   }
   $('si-link').onsubmit = e => {
@@ -89,18 +99,14 @@ export function initSongImport({ player, toast, renderScore }) {
       $('si-warning').textContent = 'YouTube の動画リンクを確認してください';
       return;
     }
-    const frame = document.createElement('iframe');
-    frame.src = src;
-    frame.title = 'YouTube 動画';
-    frame.referrerPolicy = 'strict-origin-when-cross-origin';
-    frame.allow = 'encrypted-media; picture-in-picture';
-    $('si-player').replaceChildren(frame);
+    video = embedPlayer($('si-player'), src);
     $('si-source').classList.add('hidden');
     $('si-embedded').classList.remove('hidden');
     $('si-controls').classList.remove('hidden');
     $('si-current-error').textContent = '';
     $('si-warning').textContent = '';
     dlg.scrollTop = 0;
+    startRecording('current');
   };
   $('si-back').onclick = () => {
     clearVideo();
@@ -118,11 +124,14 @@ export function initSongImport({ player, toast, renderScore }) {
     st.feat = null;
     st.act = null;
     st.file = null;
+    st.entry = null;
+    $('si-stored').classList.add('hidden');
     st.buffer = null;
   }
   $('si-close').addEventListener('click', close);
 
   $('si-video').onclick = () => {
+    refreshCaptures();
     $('si-file').textContent = '';
     $('si-warning').textContent = '';
     $('si-result').classList.add('hidden');
@@ -153,21 +162,60 @@ export function initSongImport({ player, toast, renderScore }) {
     capture = new AbortController();
     const { signal } = capture;
     $('si-source').classList.add('hidden');
+    let playbackError = false;
+    const status = text => {
+      if (!signal.aborted) $('si-file').textContent = text;
+    };
     try {
-      const file = await recordTab((stop, manual) => {
+      const file = await recordTab(({ stop, pause, manual }) => {
         $('si-stop').onclick = stop;
         $('si-stop').classList.remove('hidden');
-        $('si-file').textContent = mode === 'extension' && !manual
-          ? 'YouTube の音声を録音中です。曲が終わったら上のボタンを押してください。約15分で自動停止します。'
-          : '録音中… YouTube を再生してください。約15分で自動停止します。';
+        if (current) {
+          video.start({ stop, pause, status, error: () => { playbackError = true; stop(); } });
+        } else {
+          status(mode === 'extension' && !manual
+            ? '録音中です。曲が終わったら上のボタンを押してください。約15分で自動停止します。'
+            : '録音中… YouTube を再生してください。約15分で自動停止します。');
+        }
       }, signal, mode);
-      if (file && !signal.aborted) {
+      if (!file || signal.aborted) return;
+      if (playbackError || !file.size) {
         clearVideo();
-        $('si-direct').classList.add('hidden');
-        importSong(file);
+        $('si-source').classList.remove('hidden');
+        status('');
+        $('si-warning').textContent = playbackError
+          ? '再生できませんでした。「アプリ内で再生できないとき」から別タブで録音できます。'
+          : '音声が録音されませんでした。音声を共有してやり直してください。';
+        return;
       }
+      const entry = newCapture(file, video?.title() || file.name);
+      clearVideo();
+      $('si-direct').classList.add('hidden');
+      $('si-stop').classList.add('hidden');
+      status('録音した音声を端末に保存しています…');
+      try {
+        await saveSong(entry);
+      } catch {
+        entry.unsaved = true;
+      }
+      if (signal.aborted) return;
+      if (current && $('si-download').checked) {
+        try {
+          download(file, audioName(entry.title, file.type));
+        } catch {
+          toast('音声は「音声を保存」から取り出してください', 4000);
+        }
+      }
+      importSong(file, entry);
     } catch (err) {
       if (signal.aborted) return;
+      if (current && !$('si-stop').classList.contains('hidden')) {
+        clearVideo();
+        $('si-source').classList.remove('hidden');
+        $('si-warning').textContent = '録音できませんでした。もう一度試してください。';
+        status('');
+        return;
+      }
       $('si-file').textContent = '';
       $(current ? 'si-controls' : 'si-source').classList.remove('hidden');
       $(current ? 'si-current-error' : 'si-warning').textContent = err instanceof DOMException ? '共有を開始できませんでした' : err.message;
@@ -182,19 +230,31 @@ export function initSongImport({ player, toast, renderScore }) {
     if (file) importSong(file);
   });
 
-  async function importSong(file) {
+  $('si-audio').onclick = () => {
+    const entry = st.entry;
+    if (entry) download(entry.blob, audioName(entry.title, entry.blob.type));
+  };
+
+  async function importSong(file, entry = null) {
+    st.entry = entry;
+    $('si-stored').classList.toggle('hidden', !entry);
+    if (entry) {
+      $('si-storage').textContent = entry.unsaved
+        ? 'アプリに保存できませんでした。「音声を保存」で取り出してください。'
+        : '音声をアプリ内に保存済み';
+    }
     $('si-source').classList.add('hidden');
     st.file = file;
     st.shift = 0;
     st.view = 0;
-    $('si-file').textContent = file.name;
-    $('si-name').value = file.name.replace(/\.[^.]+$/, '');
+    $('si-file').textContent = entry?.title ?? file.name;
+    $('si-name').value = entry?.title ?? file.name.replace(/\.[^.]+$/, '');
     $('si-result').classList.add('hidden');
     $('si-progress').classList.remove('hidden');
     setProgress(0, '曲を読み込んでいます…');
     open();
     try {
-      if (/^video\//.test(file.type) || /\.(mp4|mov|webm|m4v)$/i.test(file.name)) {
+      if (!entry && !file.type.startsWith('audio/') && (/^video\//.test(file.type) || /\.(mp4|mov|webm|m4v)$/i.test(file.name))) {
         setProgress(0, '動画から音声を取り出しています…');
         const { extractAudio } = await import('./video-audio.js');
         const sound = await extractAudio(file);
@@ -215,6 +275,16 @@ export function initSongImport({ player, toast, renderScore }) {
       $('si-progress').classList.add('hidden');
       $('si-result').classList.remove('hidden');
       recompute();
+      if (entry && !entry.unsaved && st.phrases.length) {
+        try {
+          const saved = await attachScore(entry.id, makeScore(entry.title));
+          if (st.file === file) $('si-storage').textContent = saved
+            ? '音声と自動採譜した .gp5 をアプリ内に保存しました。'
+            : 'この録音は削除されています。';
+        } catch {
+          if (st.file === file) $('si-storage').textContent = '音声は保存済みです。譜面は下のボタンから保存してください。';
+        }
+      }
     } catch (err) {
       if (st.file !== file) return;
       console.error(err);
@@ -334,16 +404,16 @@ export function initSongImport({ player, toast, renderScore }) {
     };
   });
 
+  function makeScore(name) {
+    const bytes = writeGp5({ title: name, bpm: barsBpm(st.bars), bars: st.bars });
+    return new Blob([bytes], { type: 'application/octet-stream' });
+  }
+
   $('si-save').addEventListener('click', () => {
     const name = $('si-name').value.trim() || 'drums';
     try {
-      const bytes = writeGp5({ title: name, bpm: barsBpm(st.bars), bars: st.bars });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
-      a.download = `${name.replace(/[\\/:*?"<>|]/g, '_')}.gp5`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      toast(`「${a.download}」を保存しました`, 3500);
+      download(makeScore(name), name + '.gp5');
+      toast('譜面のダウンロードを開始しました', 3500);
     } catch (err) {
       console.error(err);
       toast(`保存できませんでした: ${err.message}`, 6000);

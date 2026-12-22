@@ -22,6 +22,7 @@ function run(mode, fn) {
         const req = fn(t.objectStore(STORE));
         t.oncomplete = () => resolve(req?.result);
         t.onerror = () => reject(t.error);
+        t.onabort = () => reject(t.error);
       }),
   );
 }
@@ -113,4 +114,21 @@ export class SongSync {
     }
     this.sources = [];
   }
+}
+
+// 以前の練習用原曲と混ぜないよう、録音だけをキーの範囲で抽出する。
+export const listCaptures = () => run('readonly', store =>
+  store.getAll(IDBKeyRange.bound('yt:', 'yt;', false, true))
+).then(rows => rows.map(({ id, created, title, gp5 }) => ({ id, created, title, scored: !!gp5 }))
+  .sort((a, b) => b.created - a.created));
+
+// 採譜中に別のタブで削除された音声を復活させない。
+export function attachScore(id, gp5) {
+  return run('readwrite', store => {
+    const req = store.get(id);
+    req.onsuccess = () => {
+      if (req.result) store.put({ ...req.result, gp5 });
+    };
+    return req;
+  });
 }

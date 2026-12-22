@@ -77,3 +77,7 @@ npm run build
 `extension/` の3ファイルをビルド時に `scripts/extension.mjs` で dist/drum-youtube.zip にまとめる。公開先の URL は manifest.json と worker.js で指定。Chrome の tabCapture で取得した一時 ID を採譜タブだけに渡し、src/game/youtube.js と tab-audio.js で音声を扱う。変更後は展開した拡張機能の更新が必要。
 
 通常の入口は拡張機能不要。youtube-link.js で共有 URL を埋め込み用に変換し、song-import.js でプレーヤーを表示する。PC 版 Chrome の「このタブ」の音声共有を使う。埋め込み不可の場合は別タブ、iPhone は動画ファイルを使う。
+
+### YouTube の自動採譜・保存
+- リンクからの録音は youtube-player.js で YouTube IFrame API を読み込み、共有許可後に再生し、終了を受けて録音を止める。録音は約15分まで。自動再生や埋め込みができない場合は手動操作に切り替える。
+- 音声を先に songs.js の IndexedDB に保存し、採譜成功後に .gp5 を同じ項目に追加する。ID が yt: で始まる録音だけを capture-library.js で一覧にする。既存の練習用原曲には触らない。リンクからの録音は音声の自動ダウンロードも選べる。補正後の譜面の書き出しは手動。

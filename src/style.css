@@ -2872,3 +2872,42 @@ body.modal-open {
   min-height: 200px;
   background: black;
 }
+
+.si-audio-option {
+  font-size: 14px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.si-audio-option input {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+#si-library section,
+#si-stored {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--surface-2);
+  border-radius: 12px;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+#si-library, #si-file {
+  overflow-wrap: anywhere;
+}
+#si-library h3 {
+  font-size: 15px;
+}
+#si-stored {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#si-storage {
+  flex: 1;
+}
+#si-stored.hidden {
+  display: none;
+}

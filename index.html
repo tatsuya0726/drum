@@ -463,15 +463,16 @@
         <header class="songimp-head"><b>曲から楽譜を作る</b><button class="icon-btn" id="si-close" aria-label="閉じる">✕</button></header>
         <div id="si-source" class="hidden">
           <p>動画のドラムを聴き取り、Guitar Pro 用の譜面（.gp5）にします。</p>
-          <p class="note">自分の動画や利用許可のある動画を使ってください。処理はこの端末内だけで行います。</p>
+          <p class="note">自分の動画や利用許可のある動画を使ってください。録音と譜面はこの端末のアプリ内に保存します。</p>
           <button class="btn btn-accent hidden" id="si-direct">YouTube を再生して録音開始</button>
           <div id="si-share" class="hidden">
             <form id="si-link">
               <label for="si-url">YouTube のリンク</label>
               <input id="si-url" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" required />
-              <button class="btn btn-accent">アプリ内で動画を開く</button>
+              <label class="si-audio-option"><input type="checkbox" id="si-download" checked /> 音声ファイルも自動ダウンロード</label>
+              <button class="btn btn-accent">音声を保存して自動採譜</button>
             </form>
-            <p class="note">PC 版 Chrome 推奨。動画を開くと YouTube に接続します。</p>
+            <p class="note">PC 版 Chrome の共有画面で「このタブ」を音声付きで共有してください。YouTube に接続し、再生が終わると自動で採譜します（最長約15分）。</p>
             <details>
               <summary>アプリ内で再生できないとき</summary>
               <p class="note">別のタブで YouTube を開き、そのタブを音声付きで共有してください。</p>
@@ -482,19 +483,24 @@
           <p><button class="btn" id="si-pick">端末の動画を選ぶ</button></p>
           <p class="note">MP4・MOV など、15分以内。</p>
           <p class="note" id="si-warning" role="alert"></p>
+          <div class="hidden" id="si-library"></div>
         </div>
         <div id="si-embedded" class="hidden">
           <div id="si-player"></div>
           <div id="si-controls">
-            <p>曲の始めで一時停止してから、録音を開始します。</p>
+
             <p class="note">共有画面で「このタブ」（Drum Level Up）を選び、タブの音声も共有してください。映像は保存しません。</p>
-            <button class="btn btn-accent" id="si-current">このタブを録音</button>
+            <button class="btn btn-accent" id="si-current">もう一度共有する</button>
             <button class="btn" id="si-back">戻る</button>
             <p class="note" id="si-current-error" role="alert"></p>
           </div>
         </div>
         <button class="btn hidden" id="si-stop">録音を終えて譜面を作る</button>
-        <p class="note" id="si-file"></p>
+        <p class="note" id="si-file" role="status"></p>
+        <div class="hidden" id="si-stored">
+          <span id="si-storage" role="status"></span>
+          <button class="btn small" id="si-audio">音声を保存</button>
+        </div>
         <div class="si-progress" id="si-progress"><div class="si-bar"><i id="si-bar"></i></div><span id="si-status"></span></div>
         <div class="hidden" id="si-result">
           <p class="si-summary" id="si-summary"></p>
