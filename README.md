@@ -101,6 +101,11 @@ public/worklets/capture.js  マイク入力を AudioContext の時刻つきで�
 (合計 約 860KB)。バスドラムはスマホのスピーカーでも聞こえるよう中音域を強調した版も用意しています。
 メタル向けのバスドラムは `public/sounds/bja-pacific/` (BJA Pacific drumkit を EQ 加工、CC BY-SA 3.0 US) で、設定パネルの「バスドラムの音色」で選べます。詳細は同フォルダの README.md を参照してください。
 
+## 曲からドラム譜 (.gp5) を作る
+
+「曲から作る」は、公開 AI の [ADTOF](https://github.com/MZehren/ADTOF) で曲のファイルからドラムを聞き取り、Guitar Pro 5 形式で保存します。
+処理はすべてブラウザの中で行います。モデルは `public/models/adtof/` にあり、ライセンスは CC BY-NC-SA 4.0 (**非営利のみ**) です。
+
 ## 公開 (GitHub Pages)
 
 `main` ブランチに push すると `.github/workflows/deploy.yml` がビルドして GitHub Pages に公開します。

@@ -103,7 +103,7 @@
               <input id="photo-input" type="file" accept="image/*" multiple hidden />
               <svg class="ic"><use href="#i-camera" /></svg>写真から取り込む
             </label>
-            <label class="btn" title="手元にある曲のファイル (mp3 / m4a / wav など) からドラム譜を自動で作ります">
+            <label class="btn" title="手元にある曲のファイル (mp3 / m4a / wav など) から Guitar Pro 用のドラム譜 (.gp5) を自動で作ります">
               <input id="song-input" type="file" hidden />
               <svg class="ic"><use href="#i-music" /></svg>曲から作る
             </label>
@@ -418,6 +418,7 @@
             ドラム音源: <a href="https://github.com/sfzinstruments/virtuosity_drums" target="_blank" rel="noopener">Virtuosity Drums</a>
             (Versilian Studios / Karoryfer Lecolds, CC0)<br />
             メタル用バスドラム: BJA Pacific drumkit (Bransin James Anderson / Luc Tanguay, <a href="https://creativecommons.org/licenses/by-sa/3.0/us/" target="_blank" rel="noopener">CC BY-SA 3.0 US</a>) を EQ 加工<br />
+            ドラムの自動採譜 AI: <a href="https://github.com/MZehren/ADTOF" target="_blank" rel="noopener">ADTOF</a> (Zehren, Alunno, Bientinesi / PyTorch 移植 <a href="https://github.com/xavriley/ADTOF-pytorch" target="_blank" rel="noopener">xavriley</a>, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ja" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>・非営利) を ONNX 形式に変換<br />
             自動認識はベータ版です。PDF はこの端末の中だけで処理され、どこにも送信されません。
           </p>
           <p class="note keys">Space 再生/停止 · ← → 小節移動 · ↑ ↓ テンポ · L ループ</p>
@@ -466,7 +467,6 @@
           <div class="si-row"><span>テンポ</span><b id="si-bpm"></b><span class="si-btns"><button class="btn small" id="si-half">半分にする</button><button class="btn small" id="si-double">倍にする</button></span></div>
           <div class="si-row"><span>小節の頭</span><span class="si-btns"><button class="btn small" id="si-shift-l">◀ 1拍前へ</button><button class="btn small" id="si-shift-r">1拍後ろへ ▶</button></span></div>
           <div class="si-row"><span>感度</span><input type="range" id="si-sens" min="0" max="1" step="0.05" value="0.5" aria-label="感度" /></div>
-          <div class="si-row"><span>1フレーズの長さ</span><select id="si-len"><option value="4">4小節</option><option value="8">8小節</option><option value="2">2小節</option></select></div>
           <div class="si-preview">
             <div class="si-preview-head">
               <button class="btn small" id="si-prev-prev" aria-label="前の区間">◀</button>
@@ -477,8 +477,8 @@
             <button class="btn" id="si-play">原曲と重ねて試聴</button>
           </div>
           <label class="si-row"><span>名前</span><input id="si-name" type="text" /></label>
-          <p class="note">音から自動で読み取るので、間違いもあります。試聴して、テンポが倍・半分になっていたり小節の頭がずれていたりしたら上のボタンで直してください。細かい音は、作ったあとに「コピーして編集」で直せます。4/4拍子の曲向けです。曲のファイルはこの端末の中だけに保存され、練習画面で原曲と一緒に鳴らせます。</p>
-          <button class="btn btn-accent" id="si-create">フレーズを作る</button>
+          <p class="note">AI が音から自動で読み取るので、間違いもあります (特にタムとジャズ)。試聴して、テンポが倍・半分になっていたり小節の頭がずれていたりしたら上のボタンで直してください。細かい音は、保存したファイルを Guitar Pro で開いて直せます。4/4拍子の曲向けです。曲はこの端末の中だけで処理され、どこにも送信されません。</p>
+          <button class="btn btn-accent" id="si-save">Guitar Pro 用 (.gp5) に保存</button>
         </div>
       </div>
     </div>

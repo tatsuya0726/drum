@@ -1,27 +1,30 @@
-// 曲のファイルからドラム譜を作る画面: 読み込み → 解析 (別スレッド) → テンポや小節の頭を確かめる → フレーズにする
+// 曲のファイルからドラム譜を作る画面: 読み込み → 解析 (別スレッド) → テンポや小節の頭を確かめる → Guitar Pro 形式で保存
 import { FPS, SR, barsBpm, estimateTempo, trackBeats, transcribe } from '../transcribe/core.js';
-import { saveSong, deleteSong } from './songs.js';
-import { deleteDocs, listDocs, loadDoc, makeDoc, saveDocs } from '../library.js';
+import { AI_SR, pickHits } from '../transcribe/adtof.js';
+import { scoreFromHits } from '../transcribe/ai-score.js';
+import { writeGp5 } from '../export/gp5.js';
 
 const $ = (id) => document.getElementById(id);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** 曲のファイル → 22050Hz モノラル */
+/** 曲のファイル → モノラル (テンポ用の 22050Hz と、AI 用の 44100Hz) */
 async function decodeToMono(file) {
   const data = await file.arrayBuffer();
   const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const decoded = await new Off(1, 1, 44100).decodeAudioData(data);
-  const len = Math.ceil(decoded.duration * SR);
-  const off = new Off(1, len, SR);
-  const src = off.createBufferSource();
-  src.buffer = decoded;
-  src.connect(off.destination); // ステレオはここで 1チャンネルにまとまる
-  src.start();
-  const out = await off.startRendering();
-  return { mono: out.getChannelData(0), decoded };
+  const decoded = await new Off(1, 1, AI_SR).decodeAudioData(data);
+  if (decoded.duration > 15 * 60) throw new Error('15分より長い曲は読み込めません');
+  const render = async (rate) => {
+    const off = new Off(1, Math.ceil(decoded.duration * rate), rate);
+    const src = off.createBufferSource();
+    src.buffer = decoded;
+    src.connect(off.destination); // ステレオはここで 1チャンネルにまとまる
+    src.start();
+    return (await off.startRendering()).getChannelData(0);
+  };
+  return { mono: await render(SR), mono44: await render(AI_SR) };
 }
 
-function analyzeInWorker(mono, onProgress) {
+function analyzeInWorker({ mono, mono44 }, onProgress) {
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL('../transcribe/worker.js', import.meta.url), { type: 'module' });
     w.onmessage = (e) => {
@@ -36,11 +39,12 @@ function analyzeInWorker(mono, onProgress) {
       w.terminate();
       reject(new Error(e.message || '解析できませんでした'));
     };
-    w.postMessage({ mono }, [mono.buffer]);
+    const modelUrl = new URL('models/adtof/adtof.onnx', document.baseURI).href;
+    w.postMessage({ mono, mono44, modelUrl }, [mono.buffer, mono44.buffer]);
   });
 }
 
-/** 小節を len 小節ずつのフレーズに分ける (ドラムがほとんど無い所は飛ばす) */
+/** プレビュー用に len 小節ずつに分ける (ドラムがほとんど無い所は飛ばす) */
 export function splitPhrases(bars, len) {
   const first = bars.findIndex((b) => b.notes.length >= 2);
   if (first < 0) return [];
@@ -55,8 +59,17 @@ export function splitPhrases(bars, len) {
   return out;
 }
 
-export function initSongImport({ player, toast, onCreated, renderScore }) {
-  const st = { file: null, feat: null, bpm: 120, beats: [], shift: 0, sens: 0.5, len: 4, result: null, phrases: [], view: 0, auditing: false };
+/** 前後の、ドラムが鳴っていない小節を除く */
+export function trimBars(bars) {
+  const has = (b) => b.notes.length > 0;
+  const first = bars.findIndex(has);
+  return first < 0 ? [] : bars.slice(first, bars.findLastIndex(has) + 1);
+}
+
+const PREVIEW_BARS = 4;
+
+export function initSongImport({ player, toast, renderScore }) {
+  const st = { file: null, feat: null, act: null, bpm: 120, beats: [], shift: 0, sens: 0.5, result: null, phrases: [], view: 0, auditing: false };
   const dlg = $('songimp');
 
   function open() {
@@ -68,7 +81,9 @@ export function initSongImport({ player, toast, onCreated, renderScore }) {
     dlg.classList.add('hidden');
     document.body.classList.remove('modal-open');
     st.feat = null;
+    st.act = null;
     st.file = null;
+    st.buffer = null;
   }
   $('si-close').addEventListener('click', close);
 
@@ -86,11 +101,13 @@ export function initSongImport({ player, toast, onCreated, renderScore }) {
     setProgress(0, '曲を読み込んでいます…');
     open();
     try {
-      const { mono, decoded } = await decodeToMono(file);
-      if (decoded.duration > 15 * 60) throw new Error('15分より長い曲は読み込めません');
+      const audio = await decodeToMono(file);
       setProgress(0.05, 'ドラムの音を探しています…');
-      const res = await analyzeInWorker(mono, (p) => setProgress(0.05 + p * 0.9, 'ドラムの音を探しています…'));
+      const res = await analyzeInWorker(audio, (p) => setProgress(0.05 + p * 0.9, 'ドラムの音を探しています…'));
+      if (st.file !== file) return; // 途中で閉じられた
       st.feat = res.feat;
+      st.act = res.act;
+      if (res.aiError) console.error('AI を使えませんでした:', res.aiError);
       st.bpm = res.bpm;
       st.beats = res.beats;
       setProgress(1, '');
@@ -127,25 +144,23 @@ export function initSongImport({ player, toast, onCreated, renderScore }) {
     st.sens = Number(e.target.value);
     recompute();
   });
-  $('si-len').addEventListener('change', (e) => {
-    st.len = Number(e.target.value);
-    st.view = 0;
-    recompute();
-  });
   $('si-prev-prev').addEventListener('click', () => showPreview(st.view - 1));
   $('si-prev-next').addEventListener('click', () => showPreview(st.view + 1));
 
   function recompute() {
     stopAudition();
-    st.result = transcribe(st.feat, st.beats, { shift: st.shift, sensitivity: st.sens });
-    st.phrases = splitPhrases(st.result.bars, st.len);
-    const bpm = barsBpm(st.result.bars.filter((b) => b.notes.length));
+    st.result = st.act
+      ? scoreFromHits(pickHits(st.act, st.sens), st.beats, st.feat, { shift: st.shift })
+      : transcribe(st.feat, st.beats, { shift: st.shift, sensitivity: st.sens });
+    st.bars = trimBars(st.result.bars);
+    st.phrases = splitPhrases(st.bars, PREVIEW_BARS);
+    const bpm = barsBpm(st.bars);
     $('si-bpm').textContent = `♩≒${Math.round(bpm)}`;
-    const notes = st.result.bars.reduce((n, b) => n + b.notes.length, 0);
+    const notes = st.bars.reduce((n, b) => n + b.notes.length, 0);
     $('si-summary').textContent = st.phrases.length
-      ? `${st.result.bars.length}小節 · ${notes}音 · ${st.phrases.length}フレーズに分けます`
+      ? `${st.bars.length}小節 · ${notes}音${st.act ? '' : ' (AI を読み込めなかったので、簡易的な読み取りです。通信を確かめてやり直してください)'}`
       : 'ドラムの音が見つかりませんでした。感度を上げてみてください';
-    $('si-create').disabled = !st.phrases.length;
+    $('si-save').disabled = !st.phrases.length;
     showPreview(Math.min(st.view, Math.max(0, st.phrases.length - 1)));
   }
 
@@ -217,42 +232,19 @@ export function initSongImport({ player, toast, onCreated, renderScore }) {
     };
   });
 
-  $('si-create').addEventListener('click', async () => {
-    const name = $('si-name').value.trim() || st.file.name;
-    // 同じ名前で作り直したときは前のものと入れ替える
-    const old = listDocs().filter((d) => d.group === name);
-    const oldSongs = new Set(old.map((d) => loadDoc(d.id)?.song?.id).filter(Boolean));
-    const songId = `song-${Date.now().toString(36)}`;
+  $('si-save').addEventListener('click', () => {
+    const name = $('si-name').value.trim() || 'drums';
     try {
-      await saveSong({ id: songId, name, blob: st.file, type: st.file.type, createdAt: Date.now() });
+      const bytes = writeGp5({ title: name, bpm: barsBpm(st.bars), bars: st.bars });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+      a.download = `${name.replace(/[\\/:*?"<>|]/g, '_')}.gp5`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      toast(`「${a.download}」を保存しました`, 3500);
     } catch (err) {
       console.error(err);
-      toast('曲を保存できませんでした (端末の空き容量を確認してください)。原曲と一緒に鳴らす機能は使えません', 6000);
+      toast(`保存できませんでした: ${err.message}`, 6000);
     }
-    const perSection = Math.max(1, Math.round(16 / st.len));
-    const docs = st.phrases.map((ph, i) => {
-      const sec = Math.floor(i / perSection);
-      const secPh = st.phrases.slice(sec * perSection, sec * perSection + perSection);
-      const exact = barsBpm(ph.bars);
-      const doc = makeDoc({
-        title: `${ph.from}〜${ph.to}小節`,
-        group: name,
-        section: `${secPh[0].from}〜${secPh[secPh.length - 1].to}小節 (${mmss(secPh[0].bars[0].start)}〜)`,
-        kind: 'フレーズ',
-        order: i,
-        timeSig: { beats: 4, beatUnit: 4 },
-        bpm: Math.round(exact),
-        measures: ph.bars.map((b) => ({ grid: b.grid, notes: b.notes })),
-      });
-      doc.song = { id: songId, start: ph.bars[0].start, bpm: exact };
-      return doc;
-    });
-    deleteDocs(old.map((d) => d.id));
-    const saved = saveDocs(docs);
-    for (const id of oldSongs) deleteSong(id).catch(() => {});
-    if (saved < docs.length) toast(`保存できたのは ${saved}/${docs.length} フレーズです (端末の保存容量がいっぱいです)`, 6000);
-    else toast(`「${name}」に ${docs.length} フレーズを作りました`, 3500);
-    close();
-    onCreated(name);
   });
 }

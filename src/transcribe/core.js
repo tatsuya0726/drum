@@ -314,7 +314,7 @@ export function trackBeats(onset, fps, bpm) {
 
 // ------------------------------------------------------------ 譜面にする
 
-const valueAt = (arr, fps, time, w) => {
+export const valueAt = (arr, fps, time, w) => {
   const c = time * fps;
   let m = 0;
   for (let t = Math.floor(c - w); t <= Math.ceil(c + w); t++) if (t >= 0 && t < arr.length) m = Math.max(m, arr[t]);

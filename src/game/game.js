@@ -725,7 +725,6 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
         el.textContent = `譜面を表示できませんでした (${err.message})`;
       });
     },
-    onCreated: (name) => setHub({ tab: 'books', book: name }),
   });
 
   // ------------------------------------------------------------ 一部の小節だけ練習
