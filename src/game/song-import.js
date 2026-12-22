@@ -102,17 +102,34 @@ export function initSongImport({ player, toast, renderScore }) {
     open();
   };
   $('si-pick').onclick = () => $('song-input').click();
-  $('si-record').onclick = async () => {
+  const direct = location.hash === '#youtube-tab';
+  if (direct || location.hash === '#youtube-help') {
+    $('si-video').click();
+    if (direct) {
+      $('si-direct').classList.remove('hidden');
+      $('si-share').classList.add('hidden');
+    } else {
+      $('si-warning').textContent = 'YouTube で動画を開いてから拡張機能を押してください';
+    }
+  }
+  $('si-direct').onclick = () => startRecording(true);
+  $('si-record').onclick = () => startRecording(false);
+  async function startRecording(youtube) {
     capture = new AbortController();
     const { signal } = capture;
     $('si-source').classList.add('hidden');
     try {
-      const file = await recordTab(stop => {
+      const file = await recordTab((stop, manual) => {
         $('si-stop').onclick = stop;
         $('si-stop').classList.remove('hidden');
-        $('si-file').textContent = '録音中… YouTube を再生してください。約15分で自動停止します。';
-      }, signal);
-      if (file && !signal.aborted) importSong(file);
+        $('si-file').textContent = youtube && !manual
+          ? 'YouTube の音声を録音中です。曲が終わったら上のボタンを押してください。約15分で自動停止します。'
+          : '録音中… YouTube を再生してください。約15分で自動停止します。';
+      }, signal, youtube);
+      if (file && !signal.aborted) {
+        $('si-direct').classList.add('hidden');
+        importSong(file);
+      }
     } catch (err) {
       if (signal.aborted) return;
       $('si-file').textContent = '';
@@ -121,7 +138,7 @@ export function initSongImport({ player, toast, renderScore }) {
     } finally {
       if (!signal.aborted) $('si-stop').classList.add('hidden');
     }
-  };
+  }
 
   $('song-input').addEventListener('change', (e) => {
     const file = e.target.files?.[0];

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Drum Level Up － YouTube からドラム譜",
+  "version": "1.0.0",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "tabCapture", "scripting", "storage"],
+  "action": { "default_title": "この YouTube 動画からドラム譜を作る" },
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [{
+    "matches": ["https://tatsuya0726.github.io/drum/"],
+    "js": ["bridge.js"]
+  }]
+}

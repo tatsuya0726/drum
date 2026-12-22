@@ -72,3 +72,6 @@ npm run build
 ```
 
 コミットの説明は日本語。画面を変えたら Playwright などで実際に操作し、譜面の表示・再生・保存まで確かめる。
+
+## YouTube 用 Chrome 拡張機能
+`extension/` の3ファイルをビルド時に `scripts/extension.mjs` で dist/drum-youtube.zip にまとめる。公開先の URL は manifest.json と worker.js で指定。Chrome の tabCapture で取得した一時 ID を採譜タブだけに渡し、src/game/youtube.js と tab-audio.js で音声を扱う。変更後は展開した拡張機能の更新が必要。
