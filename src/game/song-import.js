@@ -1,3 +1,4 @@
+import { recordTab } from './tab-audio.js';
 // 曲のファイルからドラム譜を作る画面: 読み込み → 解析 (別スレッド) → テンポや小節の頭を確かめる → Guitar Pro 形式で保存
 import { FPS, SR, barsBpm, estimateTempo, trackBeats, transcribe } from '../transcribe/core.js';
 import { AI_SR, pickHits } from '../transcribe/adtof.js';
@@ -76,7 +77,11 @@ export function initSongImport({ player, toast, renderScore }) {
     dlg.classList.remove('hidden');
     document.body.classList.add('modal-open');
   }
+  let capture;
   function close() {
+    capture?.abort();
+    $('si-stop').classList.add('hidden');
+    $('si-source').classList.add('hidden');
     stopAudition();
     dlg.classList.add('hidden');
     document.body.classList.remove('modal-open');
@@ -87,10 +92,45 @@ export function initSongImport({ player, toast, renderScore }) {
   }
   $('si-close').addEventListener('click', close);
 
-  $('song-input').addEventListener('change', async (e) => {
+  $('si-video').onclick = () => {
+    $('si-file').textContent = '';
+    $('si-warning').textContent = '';
+    $('si-result').classList.add('hidden');
+    $('si-progress').classList.add('hidden');
+    $('si-source').classList.remove('hidden');
+    $('si-share').classList.toggle('hidden', !(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder));
+    open();
+  };
+  $('si-pick').onclick = () => $('song-input').click();
+  $('si-record').onclick = async () => {
+    capture = new AbortController();
+    const { signal } = capture;
+    $('si-source').classList.add('hidden');
+    try {
+      const file = await recordTab(stop => {
+        $('si-stop').onclick = stop;
+        $('si-stop').classList.remove('hidden');
+        $('si-file').textContent = '録音中… YouTube を再生してください。約15分で自動停止します。';
+      }, signal);
+      if (file && !signal.aborted) importSong(file);
+    } catch (err) {
+      if (signal.aborted) return;
+      $('si-file').textContent = '';
+      $('si-source').classList.remove('hidden');
+      $('si-warning').textContent = err instanceof DOMException ? '共有を開始できませんでした' : err.message;
+    } finally {
+      if (!signal.aborted) $('si-stop').classList.add('hidden');
+    }
+  };
+
+  $('song-input').addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (file) importSong(file);
+  });
+
+  async function importSong(file) {
+    $('si-source').classList.add('hidden');
     st.file = file;
     st.shift = 0;
     st.view = 0;
@@ -101,9 +141,17 @@ export function initSongImport({ player, toast, renderScore }) {
     setProgress(0, '曲を読み込んでいます…');
     open();
     try {
+      if (/^video\//.test(file.type) || /\.(mp4|mov|webm|m4v)$/i.test(file.name)) {
+        setProgress(0, '動画から音声を取り出しています…');
+        const { extractAudio } = await import('./video-audio.js');
+        const sound = await extractAudio(file);
+        if (st.file !== file) return;
+        st.file = file = sound;
+      }
       const audio = await decodeToMono(file);
+      if (st.file !== file) return;
       setProgress(0.05, 'ドラムの音を探しています…');
-      const res = await analyzeInWorker(audio, (p) => setProgress(0.05 + p * 0.9, 'ドラムの音を探しています…'));
+      const res = await analyzeInWorker(audio, (p) => st.file === file && setProgress(0.05 + p * 0.9, 'ドラムの音を探しています…'));
       if (st.file !== file) return; // 途中で閉じられた
       st.feat = res.feat;
       st.act = res.act;
@@ -115,10 +163,11 @@ export function initSongImport({ player, toast, renderScore }) {
       $('si-result').classList.remove('hidden');
       recompute();
     } catch (err) {
+      if (st.file !== file) return;
       console.error(err);
       setProgress(0, `読み込めませんでした: ${err.message?.includes('decode') || err.name === 'EncodingError' ? 'この形式の音声ファイルには対応していません (mp3 / m4a / wav などを使ってください)' : err.message}`);
     }
-  });
+  }
 
   function setProgress(p, text) {
     $('si-bar').style.width = `${Math.round(p * 100)}%`;

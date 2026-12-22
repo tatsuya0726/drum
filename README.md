@@ -112,3 +112,11 @@ public/worklets/capture.js  マイク入力を AudioContext の時刻つきで�
 
 `main` ブランチに push すると `.github/workflows/deploy.yml` がビルドして GitHub Pages に公開します。
 初回はリポジトリの Settings → Pages → Source を「GitHub Actions」にしてください。
+
+### YouTube・動画からドラム譜を作る
+自分の動画や利用許可のある動画を使ってください。ホームの「YouTube・動画から作る」を開きます。
+
+- iPhone などでは「動画を選ぶ」から15分以内の MP4・MOV・WebM を選びます。対応する音声形式はブラウザによって異なります。自分の投稿は YouTube Studio から保存できます。
+- PC の Chrome では別タブで動画を一時停止し、「タブの音声を録音」でそのタブを音声付きで共有します。再生後、アプリに戻り「録音を終えて譜面を作る」を押します。約15分で自動停止します。
+
+試聴し、テンポなどを調整して .gp5 に保存します。URL からの直接取得には対応していません。

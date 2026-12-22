@@ -107,6 +107,7 @@
               <input id="song-input" type="file" hidden />
               <svg class="ic"><use href="#i-music" /></svg>曲から作る
             </label>
+            <button class="btn" id="si-video">YouTube・動画から作る</button>
           </div>
         </div>
         <div id="phrase-sections"></div>
@@ -460,6 +461,19 @@
     <div class="songimp hidden" id="songimp" role="dialog" aria-label="曲から楽譜を作る">
       <div class="songimp-box">
         <header class="songimp-head"><b>曲から楽譜を作る</b><button class="icon-btn" id="si-close" aria-label="閉じる">✕</button></header>
+        <div id="si-source" class="hidden">
+          <p>動画のドラムを聴き取り、Guitar Pro 用の譜面（.gp5）にします。</p>
+          <p class="note">自分の動画や利用許可のある動画を使ってください。処理はこの端末内だけで行います。</p>
+          <button class="btn" id="si-pick">動画を選ぶ</button>
+          <p class="note">MP4・MOV など、15分以内。自分の YouTube 動画は YouTube Studio から保存して選べます。</p>
+          <div id="si-share" class="hidden">
+            <p>または、別のタブで YouTube を開き、曲の始めで一時停止します。</p>
+            <button class="btn" id="si-record">タブの音声を録音</button>
+            <p class="note">YouTube のタブを選び、音声の共有をオンにしてから再生してください。</p>
+          </div>
+          <p class="note" id="si-warning" role="alert"></p>
+        </div>
+        <button class="btn hidden" id="si-stop">録音を終えて譜面を作る</button>
         <p class="note" id="si-file"></p>
         <div class="si-progress" id="si-progress"><div class="si-bar"><i id="si-bar"></i></div><span id="si-status"></span></div>
         <div class="hidden" id="si-result">
