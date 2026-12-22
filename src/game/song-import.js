@@ -1,3 +1,6 @@
+import { renderGuitarTab } from './guitar-tab.js';
+import { guitarBars, suggestTuning, TUNINGS } from '../transcribe/guitar.js';
+import { resolveTempo, fixedBeats, tempoMap } from '../transcribe/tempo.js';
 import { connectPC, fetchSong } from './pc-import.js';
 import { youtubeEmbed } from './youtube-link.js';
 import { audioName, download, initCaptures, newCapture } from './capture-library.js';
@@ -14,7 +17,7 @@ const $ = (id) => document.getElementById(id);
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** 曲のファイル → モノラル (テンポ用の 22050Hz と、AI 用の 44100Hz) */
-async function decodeToMono(file, drums) {
+async function decodeToMono(file, drums, guitar) {
   const data = await file.arrayBuffer();
   const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const decoded = await new Off(1, 1, AI_SR).decodeAudioData(data);
@@ -27,17 +30,23 @@ async function decodeToMono(file, drums) {
     src.start();
     return (await off.startRendering()).getChannelData(0);
   };
-  // テンポは原曲から求め、打音の認識にだけ分離した音を使う。
+  // テンポは原曲から求め、ドラムとギターの採譜には分離した音を優先する。
   const mono = await render(SR, decoded);
   const hits = drums ? await new Off(1, 1, AI_SR).decodeAudioData(await drums.arrayBuffer()) : decoded;
-  return { mono, mono44: await render(AI_SR, hits) };
+  const mono44 = await render(AI_SR, hits);
+  const guitarMono = guitar ? await render(SR, await new Off(1, 1, SR).decodeAudioData(await guitar.arrayBuffer())) : null;
+  return { mono, mono44, guitarMono };
 }
 
-function analyzeInWorker({ mono, mono44 }, onProgress) {
+function analyzeInWorker({ mono, mono44, guitarMono }, onProgress, signal) {
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL('../transcribe/worker.js', import.meta.url), { type: 'module' });
+    signal.addEventListener('abort', () => {
+      w.terminate();
+      reject(signal.reason);
+    }, { once: true });
     w.onmessage = (e) => {
-      if (e.data.type === 'progress') onProgress(e.data.p);
+      if (e.data.type === 'progress') onProgress(e.data.p, e.data.guitar);
       else {
         w.terminate();
         if (e.data.type === 'done') resolve(e.data);
@@ -49,28 +58,29 @@ function analyzeInWorker({ mono, mono44 }, onProgress) {
       reject(new Error(e.message || '解析できませんでした'));
     };
     const modelUrl = new URL('models/adtof/adtof.onnx', document.baseURI).href;
-    w.postMessage({ mono, mono44, modelUrl }, [mono.buffer, mono44.buffer]);
+    const guitarUrl = new URL('models/basic-pitch/nmp.onnx', document.baseURI).href;
+    const buffers = [mono.buffer, mono44.buffer];
+    if (guitarMono) buffers.push(guitarMono.buffer);
+    w.postMessage({ mono, mono44, modelUrl, guitarUrl, guitarMono }, buffers);
   });
 }
 
-/** プレビュー用に len 小節ずつに分ける (ドラムがほとんど無い所は飛ばす) */
+// ドラムが休みの区間も残し、GP5 の小節番号とギター TAB をそろえる。
 export function splitPhrases(bars, len) {
-  const first = bars.findIndex((b) => b.notes.length >= 2);
-  if (first < 0) return [];
   const out = [];
-  for (let i = first; i < bars.length; i += len) {
-    const chunk = bars.slice(i, i + len);
-    if (chunk.length < len && chunk.length < 2) break;
-    const notes = chunk.reduce((n, b) => n + b.notes.length, 0);
-    if (notes < chunk.length * 2) continue;
-    out.push({ from: i - first + 1, to: i - first + chunk.length, bars: chunk });
+  for (let i = 0; i < bars.length;) {
+    let end = i + 1;
+    while (end < bars.length && end < i + len && bars[end].tempo === bars[i].tempo) end++;
+    const chunk = bars.slice(i, end);
+    out.push({ from: i + 1, to: end, bars: chunk });
+    i = end;
   }
   return out;
 }
 
-/** 前後の、ドラムが鳴っていない小節を除く */
+/** 前後の、ドラムもギターも鳴っていない小節を除く */
 export function trimBars(bars) {
-  const has = (b) => b.notes.length > 0;
+  const has = (b) => b.notes.length > 0 || b.guitar?.notes.length > 0;
   const first = bars.findIndex(has);
   return first < 0 ? [] : bars.slice(first, bars.findLastIndex(has) + 1);
 }
@@ -82,7 +92,8 @@ export function initSongImport({ player, toast, renderScore }) {
   const dlg = $('songimp');
 
   identifyTab();
-  let video, pc;
+  let video, pc, analysis;
+  for (const name of Object.keys(TUNINGS)) $('si-tuning').add(new Option(name, name));
   const canShare = !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
   function showModes() {
     $('si-share').classList.toggle('hidden', !pc && !canShare);
@@ -147,6 +158,7 @@ export function initSongImport({ player, toast, renderScore }) {
   let capture;
   function close() {
     capture?.abort();
+    analysis?.abort();
     clearVideo();
     $('si-stop').classList.add('hidden');
     $('si-source').classList.add('hidden');
@@ -157,6 +169,7 @@ export function initSongImport({ player, toast, renderScore }) {
     st.act = null;
     st.file = null;
     st.entry = null;
+    st.guitarEvents = null;
     $('si-stored').classList.add('hidden');
     st.buffer = null;
   }
@@ -255,6 +268,7 @@ export function initSongImport({ player, toast, renderScore }) {
       if (result.drums) {
         entry.drums = result.drums;
         entry.backing = result.backing;
+        entry.guitar = result.guitar;
       }
       if (split && !entry.drums) entry.splitFailed = true;
       await saveAndAnalyze(entry, true, signal);
@@ -328,16 +342,31 @@ export function initSongImport({ player, toast, renderScore }) {
         if (st.file !== file) return;
         st.file = file = sound;
       }
-      const audio = await decodeToMono(file, entry?.drums);
+      const audio = await decodeToMono(file, entry?.drums, entry?.guitar);
       if (st.file !== file) return;
       setProgress(0.05, 'ドラムの音を探しています…');
-      const res = await analyzeInWorker(audio, (p) => st.file === file && setProgress(0.05 + p * 0.9, 'ドラムの音を探しています…'));
+      analysis = new AbortController();
+      const res = await analyzeInWorker(audio, (p, guitar) => {
+        if (st.file === file) setProgress(0.05 + p * 0.9, guitar ? 'ギターの音を探しています…' : 'ドラムの音を探しています…');
+      }, analysis.signal);
       if (st.file !== file) return; // 途中で閉じられた
       st.feat = res.feat;
       st.act = res.act;
       if (res.aiError) console.error('AI を使えませんでした:', res.aiError);
-      st.bpm = res.bpm;
-      st.beats = res.beats;
+      const hits = res.act && pickHits(res.act);
+      const fast = hits && resolveTempo(hits, res.beats, res.feat);
+      const map = hits && tempoMap(hits, res.feat.onset.length / FPS, fast?.bpm ?? res.bpm);
+      st.auto = map || fast || { bpm: res.bpm, beats: res.beats };
+      st.bpm = st.auto.bpm;
+      st.beats = st.auto.beats;
+      st.guitarEvents = res.guitar;
+      if (res.guitarError) console.warn('ギターを採譜できませんでした', res.guitarError);
+      $('si-guitar-controls').classList.toggle('hidden', !res.guitar.length);
+      $('si-guitar-on').checked = !!res.guitar.length;
+      $('si-tuning').value = suggestTuning(res.guitar);
+      $('si-guitar-status').textContent = res.guitarError ? 'ギターの解析に失敗しました。ドラムだけで続けます。'
+        : !res.guitar.length ? 'ギターの音を検出できませんでした。'
+        : (entry?.guitar ? '分離したギター' : '原曲全体') + 'から推定した目安です。歌やベースが混ざることがあります。弦とフレットは推定です。調弦は変更できます。';
       setProgress(1, '');
       $('si-progress').classList.add('hidden');
       $('si-result').classList.remove('hidden');
@@ -364,6 +393,21 @@ export function initSongImport({ player, toast, renderScore }) {
     if (text != null) $('si-status').textContent = text;
   }
 
+  $('si-lock').onsubmit = e => {
+    e.preventDefault();
+    st.bpm = $('si-exact').valueAsNumber;
+    st.beats = fixedBeats(st.auto.beats, st.bpm, st.feat.onset.length / FPS);
+    recompute();
+  };
+  $('si-auto').onclick = () => {
+    st.bpm = st.auto.bpm;
+    st.beats = st.auto.beats;
+    st.shift = 0;
+    recompute();
+  };
+  $('si-tuning').onchange = recompute;
+  $('si-guitar-on').onchange = recompute;
+
   function retrack(bpm) {
     st.bpm = estimateTempo(st.feat.onset, FPS, { near: bpm });
     st.beats = trackBeats(st.feat.onset, FPS, st.bpm);
@@ -388,16 +432,28 @@ export function initSongImport({ player, toast, renderScore }) {
 
   function recompute() {
     stopAudition();
+    const map = st.beats === st.auto.beats && st.auto.parts ? st.auto : null;
+    const guide = $('si-guitar-on').checked;
     st.result = st.act
-      ? scoreFromHits(pickHits(st.act, st.sens), st.beats, st.feat, { shift: st.shift })
+      ? scoreFromHits(pickHits(st.act, st.sens), st.beats, st.feat, { shift: st.shift, anchor: map?.downbeat, includeEdges: guide })
       : transcribe(st.feat, st.beats, { shift: st.shift, sensitivity: st.sens });
+    if (map) {
+      for (const bar of st.result.bars) bar.tempo = Math.round(240 / (bar.end - bar.start));
+    }
+    st.tuning = TUNINGS[$('si-tuning').value];
+    if (guide) {
+      const parts = guitarBars(st.result.bars, st.guitarEvents, st.tuning);
+      st.result.bars.forEach((bar, i) => { bar.guitar = parts[i]; });
+    }
     st.bars = trimBars(st.result.bars);
+    st.guitar = guide ? st.bars.map(bar => bar.guitar) : null;
     st.phrases = splitPhrases(st.bars, PREVIEW_BARS);
     const bpm = barsBpm(st.bars);
-    $('si-bpm').textContent = `♩≒${Math.round(bpm)}`;
+    $('si-exact').value = Math.round(bpm);
+    $('si-bpm').textContent = map ? '♩ ' + map.parts.map(p => p.bpm).join(' → ') : `♩≒${Math.round(bpm)}`;
     const notes = st.bars.reduce((n, b) => n + b.notes.length, 0);
     $('si-summary').textContent = st.phrases.length
-      ? `${st.bars.length}小節 · ${notes}音${st.act ? '' : ' (AI を読み込めなかったので、簡易的な読み取りです。通信を確かめてやり直してください)'}`
+      ? `${st.bars.length}小節 · ドラム ${notes}音${st.guitar ? " · ギター " + st.guitar.reduce((n, b) => n + b.notes.length, 0) + "音" : ""}${st.act ? '' : ' (AI を読み込めなかったので、簡易的な読み取りです。通信を確かめてやり直してください)'}`
       : 'ドラムの音が見つかりませんでした。感度を上げてみてください';
     $('si-save').disabled = !st.phrases.length;
     $('si-repeat').classList.toggle('hidden', !st.phrases.length);
@@ -407,6 +463,7 @@ export function initSongImport({ player, toast, renderScore }) {
 
   function showPreview(i) {
     if (!st.phrases.length) {
+      $('si-guitar').replaceChildren();
       $('si-notation').innerHTML = '';
       $('si-prev-label').textContent = '';
       return;
@@ -414,7 +471,9 @@ export function initSongImport({ player, toast, renderScore }) {
     stopAudition();
     st.view = Math.max(0, Math.min(st.phrases.length - 1, i));
     const ph = st.phrases[st.view];
-    $('si-prev-label').textContent = `${ph.from}〜${ph.to}小節 (${mmss(ph.bars[0].start)}〜) ${st.view + 1}/${st.phrases.length}`;
+    if (ph.bars[0].tempo) $('si-exact').value = ph.bars[0].tempo;
+    renderGuitarTab($('si-guitar'), ph, st.guitar, st.tuning, mmss);
+    $('si-prev-label').textContent = `${ph.from}〜${ph.to}小節 (${mmss(Math.max(0, ph.bars[0].start))}〜) ${st.view + 1}/${st.phrases.length}`;
     $('si-prev-prev').disabled = st.view === 0;
     $('si-prev-next').disabled = st.view >= st.phrases.length - 1;
     const el = $('si-notation');
@@ -431,6 +490,8 @@ export function initSongImport({ player, toast, renderScore }) {
     if (!audition) return;
     audition.src?.stop();
     if (player.playing) player.stop();
+    if (audition.frame) cancelAnimationFrame(audition.frame);
+    $('si-guitar').querySelector('.playing')?.classList.remove('playing');
     audition.button.textContent = audition.label;
     audition = null;
   }
@@ -486,9 +547,22 @@ export function initSongImport({ player, toast, renderScore }) {
         src.loopEnd = end;
         src.start(0, start);
       } else {
-        src.start(player.startTime, start, end - start);
+        src.start(player.startTime + start - ph.bars[0].start, start, end - start);
       }
       current.src = src;
+      const origin = repeat ? ctx.currentTime : player.startTime + start - ph.bars[0].start;
+      function highlight() {
+        if (audition !== current) return;
+        const elapsed = Math.max(0, ctx.currentTime - origin);
+        const now = start + (repeat ? elapsed % (end - start) : elapsed);
+        const blocks = $('si-guitar').children;
+        for (let i = 0; i < blocks.length; i++) {
+          const bar = ph.bars[i];
+          blocks[i].classList.toggle('playing', bar.start <= now && now < bar.end);
+        }
+        current.frame = requestAnimationFrame(highlight);
+      }
+      if (st.guitar) highlight();
     } catch {
       if (audition === current) {
         stopAudition();
@@ -500,7 +574,7 @@ export function initSongImport({ player, toast, renderScore }) {
   $('si-repeat').onclick = () => auditionPart(true);
 
   function makeScore(name) {
-    const bytes = writeGp5({ title: name, bpm: barsBpm(st.bars), bars: st.bars });
+    const bytes = writeGp5({ title: name, bpm: barsBpm(st.bars), bars: st.bars, guitar: st.guitar, tuning: st.tuning });
     return new Blob([bytes], { type: 'application/octet-stream' });
   }
 

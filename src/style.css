@@ -2934,3 +2934,41 @@ body.modal-open {
 #si-storage {
   min-width: 150px;
 }
+
+#si-exact, #si-tuning {
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 16px;
+}
+#si-exact { width: 4.5em; }
+#si-guitar-status { margin: 0; }
+.si-guitar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(265px, 100%), 1fr));
+  color: #202d41;
+  gap: 10px;
+  font-size: 12px;
+}
+.si-guitar:empty { display: none; }
+.si-guitar b { color: #495c73; }
+.si-frets {
+  display: grid;
+  grid-template-columns: 22px repeat(var(--steps), 1fr);
+  grid-template-rows: repeat(6, 16px);
+  align-items: center;
+  justify-items: center;
+  background:
+    linear-gradient(to right, #cbd2dd 1px, transparent 1px) 22px 0 / calc((100% - 22px) / 4) 100%,
+    linear-gradient(to bottom, transparent 7px, #b6bfcb 7px 8px, transparent 8px) 0 0 / 100% 16px;
+  border-right: 1px solid #cbd2dd;
+  margin-top: 4px;
+  font: 12px/1.05 ui-monospace, monospace;
+}
+.si-frets span, .si-frets strong { background: white; }
+.si-frets span { width: 100%; color: #606f84; }
+.si-guitar .playing { outline: 2px solid var(--accent); border-radius: 4px; }
+.si-guitar .playing b { color: #b6330d; }
+#si-bpm { overflow-wrap: anywhere; }

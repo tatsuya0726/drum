@@ -17,7 +17,7 @@ def main():
         venv.create(env, with_pip=True)
     pip = [str(python), "-m", "pip", "install", "--disable-pip-version-check"]
     print("1  この PC で使う\n2  自宅 Wi-Fi のスマホでも使う（通信は暗号化されません）")
-    print("3  ドラム分離を追加する（任意・数 GB）\n4  音声取得ツールを更新する")
+    print("3  ドラムとギターの分離を追加する（任意・数 GB）\n4  音声取得ツールを更新する")
     choice = input("番号を入力（Enter だけなら 1）: ").strip()
     marker = env / "ready"
     if not marker.exists() or choice == "4":

@@ -55,19 +55,20 @@ const latinText = (s) => String.fromCharCode(...latin(s)).trim();
 
 // 拍の中の長さ (1マス = 16分 または 3連8分) → [音価, 付点, 3連]。音価: 0=4分, 1=8分, 2=16分
 const LENGTHS = {
+  8: { 1: [3, false], 2: [2, false], 3: [2, true], 4: [1, false], 6: [1, true], 8: [0, false] },
   4: { 1: [2, false], 2: [1, false], 3: [1, true], 4: [0, false] },
   3: { 1: [1, false, 3], 2: [0, false, 3], 3: [0, false] },
 };
 
 /** 1小節の音 → 順番に並んだ [長さ, 同時に鳴る音] */
 export function barToBeats(bar) {
-  const grid = bar.grid === 3 ? 3 : 4;
+  const grid = LENGTHS[bar.grid] ? bar.grid : 4;
   if (!bar.notes.length) return [{ value: -2, notes: [] }]; // 全休符
   const slots = new Map();
   for (const n of bar.notes) {
     const i = Math.min(4 * grid - 1, Math.round((n.tick * grid) / PPQ));
     if (!slots.has(i)) slots.set(i, new Map());
-    slots.get(i).set(n.inst, n);
+    slots.get(i).set(n.string ?? n.inst, n);
   }
   const out = [];
   for (let b = 0; b < 4; b++) {
@@ -75,6 +76,7 @@ export function barToBeats(bar) {
     while (pos < grid) {
       let next = pos + 1;
       while (next < grid && !slots.has(b * grid + next)) next++;
+      while (!LENGTHS[grid][next - pos]) next--;
       const [value, dotted, tuplet] = LENGTHS[grid][next - pos];
       out.push({ value, dotted, tuplet, notes: [...(slots.get(b * grid + pos)?.values() ?? [])] });
       pos = next;
@@ -83,9 +85,13 @@ export function barToBeats(bar) {
   return out;
 }
 
-function writeBeat(w, beat) {
+function writeBeat(w, beat, tempo) {
   const strings = new Map();
   for (const n of [...beat.notes].sort((a, b) => (DRUMS[a.inst]?.[1] ?? 9) - (DRUMS[b.inst]?.[1] ?? 9))) {
+    if (n.string) {
+      strings.set(n.string, { midi: n.fret, ghost: false });
+      continue;
+    }
     const d = DRUMS[n.inst];
     if (!d) continue;
     // 1本の弦には1音しか置けないので、ふさがっていたら空いている弦を使う
@@ -93,10 +99,22 @@ function writeBeat(w, beat) {
     if (s) strings.set(s, { midi: d[0], ghost: (n.vel ?? 1) < 0.6 });
   }
   const rest = !strings.size;
-  w.u8((beat.dotted ? 1 : 0) | (beat.tuplet ? 0x20 : 0) | (rest ? 0x40 : 0));
+  w.u8((tempo ? 0x10 : 0) | (beat.dotted ? 1 : 0) | (beat.tuplet ? 0x20 : 0) | (rest ? 0x40 : 0));
   if (rest) w.u8(2);
   w.u8(beat.value);
   if (beat.tuplet) w.i32(beat.tuplet);
+  if (tempo) {
+    // GP5.10 のミキサー変更。テンポ以外は変更しない。
+    w.u8(-1);
+    for (const v of [-1, 0, -1, -1]) w.i32(v);
+    for (let i = 0; i < 6; i++) w.u8(-1);
+    w.str('');
+    w.i32(tempo);
+    w.zeros(3);
+    w.u8(-1);
+    w.str('');
+    w.str('');
+  }
   let mask = 0;
   for (const s of strings.keys()) mask |= 1 << (7 - s);
   w.u8(mask);
@@ -114,7 +132,9 @@ function writeBeat(w, beat) {
  * @param {{title: string, bpm: number, bars: {grid: number, notes: {tick: number, inst: string, vel?: number}[]}[]}} song 4/4拍子
  * @returns {Uint8Array}
  */
-export function writeGp5({ title, bpm, bars }) {
+export function writeGp5({ title, bpm, bars, guitar, tuning }) {
+  const includeGuitar = !!guitar?.some(bar => bar.notes.length);
+  if (includeGuitar && (guitar.length !== bars.length || tuning?.length !== 6)) throw new Error('ギターの小節数または調弦が不正です');
   const w = new Writer();
   w.fixed('FICHIER GUITAR PRO v5.10', 30);
   w.str(latinText(title) || 'Drums');
@@ -136,7 +156,7 @@ export function writeGp5({ title, bpm, bars }) {
   w.u8(1);
   for (const s of ['%TITLE%', '%SUBTITLE%', '%ARTIST%', '%ALBUM%', 'Words by %WORDS%', 'Music by %MUSIC%', 'Words & Music by %WORDSMUSIC%', 'Copyright %COPYRIGHT%', 'All Rights Reserved - International Copyright Secured', 'Page %N%/%P%']) w.str(s);
   w.str(''); // テンポの名前
-  w.i32(Math.round(bpm));
+  w.i32(bars[0]?.tempo ?? Math.round(bpm));
   w.u8(0);
   w.u8(0); // 調
   w.i32(0);
@@ -149,7 +169,7 @@ export function writeGp5({ title, bpm, bars }) {
   for (let i = 0; i < 19; i++) w.i16(-1); // コーダなどの記号は無し
   w.i32(0); // リバーブ
   w.i32(bars.length);
-  w.i32(1); // トラック数
+  w.i32(includeGuitar ? 2 : 1); // トラック数
   bars.forEach((_, i) => {
     if (i) w.u8(0);
     w.u8(i ? 0 : 0x43); // 最初の小節だけ拍子と調 (ハ長調) を書く
@@ -162,18 +182,37 @@ export function writeGp5({ title, bpm, bars }) {
     w.u8(0);
     w.u8(0);
   });
-  // ドラムのトラック
+  w.u8(0); // 5.10 は先頭のトラックだけにこの1バイトがある
+  writeTrack(w);
+  if (includeGuitar) writeTrack(w, tuning);
   w.u8(0);
-  w.u8(0x01 | 0x08);
-  w.fixed('Drums', 40);
+  for (let i = 0; i < bars.length; i++) {
+    const change = i && bars[i].tempo !== bars[i - 1].tempo ? bars[i].tempo : null;
+    writeMeasure(w, bars[i], change);
+    if (includeGuitar) writeMeasure(w, guitar[i]);
+  }
+  return Uint8Array.from(w.bytes);
+}
+
+function writeMeasure(w, bar, tempo) {
+  const beats = barToBeats(bar);
+  w.i32(beats.length);
+  beats.forEach((beat, i) => writeBeat(w, beat, i === 0 ? tempo : null));
+  w.i32(0); // 2つ目の声部
+  w.u8(0);
+}
+
+function writeTrack(w, tuning) {
+  w.u8(tuning ? 0x88 : 0x09);
+  w.fixed(tuning ? 'Guitar Guide' : 'Drums', 40);
   w.i32(6);
-  for (let i = 0; i < 7; i++) w.i32(0);
+  for (let i = 0; i < 7; i++) w.i32(tuning?.[i] ?? 0);
   w.i32(1);
-  w.i32(10);
-  w.i32(10);
-  w.i32(87); // フレット数 (= 使える音番号の上限)
+  w.i32(tuning ? 1 : 10);
+  w.i32(tuning ? 2 : 10);
+  w.i32(tuning ? 24 : 87);
   w.i32(0);
-  for (const v of [255, 0, 0, 0]) w.u8(v);
+  for (const v of tuning ? [40, 100, 230, 0] : [255, 0, 0, 0]) w.u8(v);
   w.i16(0x03); // タブ譜と五線譜の両方を表示
   w.u8(0);
   w.u8(0);
@@ -186,13 +225,4 @@ export function writeGp5({ title, bpm, bars }) {
   w.zeros(4);
   w.str('');
   w.str('');
-  w.u8(0);
-  for (const bar of bars) {
-    const beats = barToBeats(bar);
-    w.i32(beats.length);
-    for (const b of beats) writeBeat(w, b);
-    w.i32(0); // 2つ目の声部は使わない
-    w.u8(0);
-  }
-  return Uint8Array.from(w.bytes);
 }

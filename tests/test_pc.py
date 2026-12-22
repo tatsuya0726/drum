@@ -62,6 +62,7 @@ class TestPC(unittest.TestCase):
                 self.assertEqual(json.loads(archive.read("meta.json"))["title"], "練習")
                 self.assertIn("mix.mp3", archive.namelist())
                 self.assertEqual("drums.mp3" in archive.namelist(), success)
+                self.assertEqual("guitar.mp3" in archive.namelist(), success)
                 self.assertEqual("backing.mp3" in archive.namelist(), success)
             self.assertTrue(all(not p.exists() for p in outputs))
 

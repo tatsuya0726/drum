@@ -51,6 +51,7 @@ export async function fetchSong(src, split, signal, progress) {
         const result = { title, mix: audio('mix.mp3') };
         if (files['drums.mp3']) {
           result.drums = audio('drums.mp3');
+          if (files['guitar.mp3']) result.guitar = audio('guitar.mp3');
           result.backing = audio('backing.mp3');
         }
         return result;

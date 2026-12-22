@@ -103,7 +103,7 @@
               <input id="photo-input" type="file" accept="image/*" multiple hidden />
               <svg class="ic"><use href="#i-camera" /></svg>写真から取り込む
             </label>
-            <label class="btn" title="手元にある曲のファイル (mp3 / m4a / wav など) から Guitar Pro 用のドラム譜 (.gp5) を自動で作ります">
+            <label class="btn" title="手元にある曲のファイル (mp3 / m4a / wav など) から Guitar Pro 用のドラム譜とギター TAB (.gp5) を自動で作ります">
               <input id="song-input" type="file" hidden />
               <svg class="ic"><use href="#i-music" /></svg>曲から作る
             </label>
@@ -462,7 +462,7 @@
       <div class="songimp-box">
         <header class="songimp-head"><b>曲から楽譜を作る</b><button class="icon-btn" id="si-close" aria-label="閉じる">✕</button></header>
         <div id="si-source" class="hidden">
-          <p>動画のドラムを聴き取り、Guitar Pro 用の譜面（.gp5）にします。</p>
+          <p>ドラム譜と、曲の位置を追うためのギター TAB を作ります（.gp5）。</p>
           <p class="note">自分の動画や利用許可のある動画を使ってください。録音と譜面はこの端末のアプリ内に保存します。</p>
           <button class="btn btn-accent hidden" id="si-direct">YouTube を再生して録音開始</button>
           <details id="si-setup" class="si-pc">
@@ -475,7 +475,7 @@
           <div class="hidden si-pc" id="si-connected">
             <strong>PC 接続中 · 再生や画面共有は不要です</strong>
             <p class="note">取得が許可された15分以内の公開動画に対応。原曲を MP3 で保存し、Guitar Pro 用の譜面を作ります。</p>
-            <p class="note hidden" id="si-split-help">起動時に「3」を選ぶと、ドラム分離と伴奏での反復練習も使えます。</p>
+            <p class="note hidden" id="si-split-help">起動時に「3」を選ぶと、ドラム・ギターの分離と伴奏での反復練習も使えます。</p>
             <details class="hidden" id="si-pair">
               <summary>iPhone で開く</summary>
               <img alt="スマホ接続用 QR コード" width="210" height="210" />
@@ -486,7 +486,7 @@
             <form id="si-link">
               <label for="si-url">YouTube のリンク</label>
               <input id="si-url" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" required />
-              <label class="si-audio-option hidden" id="si-split-row"><input type="checkbox" id="si-split" checked /> ドラムを分離して採譜（時間がかかります）</label>
+              <label class="si-audio-option hidden" id="si-split-row"><input type="checkbox" id="si-split" checked /> ドラムとギターを分離して採譜（時間がかかります）</label>
               <label class="si-audio-option"><input type="checkbox" id="si-download" checked /> 音声ファイルも自動ダウンロード</label>
               <button class="btn btn-accent">音声を保存して自動採譜</button>
             </form>
@@ -524,8 +524,19 @@
         <div class="hidden" id="si-result">
           <p class="si-summary" id="si-summary"></p>
           <div class="si-row"><span>テンポ</span><b id="si-bpm"></b><span class="si-btns"><button class="btn small" id="si-half">半分にする</button><button class="btn small" id="si-double">倍にする</button></span></div>
+          <form id="si-lock" class="si-row">
+            <label for="si-exact">曲全体の BPM</label>
+            <input type="number" id="si-exact" min="30" max="300" required inputmode="numeric" />
+            <button class="btn small">固定</button>
+            <button class="btn small" type="button" id="si-auto">自動に戻す</button>
+          </form>
           <div class="si-row"><span>小節の頭</span><span class="si-btns"><button class="btn small" id="si-shift-l">◀ 1拍前へ</button><button class="btn small" id="si-shift-r">1拍後ろへ ▶</button></span></div>
           <div class="si-row"><span>感度</span><input type="range" id="si-sens" min="0" max="1" step="0.05" value="0.5" aria-label="感度" /></div>
+          <div class="si-row" id="si-guitar-controls">
+            <label><input type="checkbox" id="si-guitar-on" checked /> ギター TAB を含める</label>
+            <select id="si-tuning" aria-label="ギターのチューニング"></select>
+          </div>
+          <p class="note" id="si-guitar-status"></p>
           <div class="si-preview">
             <div class="si-preview-head">
               <button class="btn small" id="si-prev-prev" aria-label="前の区間">◀</button>
@@ -533,6 +544,7 @@
               <button class="btn small" id="si-prev-next" aria-label="次の区間">▶</button>
             </div>
             <div class="si-notation" id="si-notation"></div>
+            <div class="si-guitar" id="si-guitar"></div>
             <button class="btn" id="si-play">原曲と重ねて試聴</button>
             <button class="btn hidden" id="si-repeat">原曲で反復練習</button>
           </div>

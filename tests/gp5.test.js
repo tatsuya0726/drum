@@ -5,12 +5,12 @@ import { scoreFromHits } from '../src/transcribe/ai-score.js';
 import { trimBars } from '../src/game/song-import.js';
 
 const n = (tick, inst, vel = 1) => ({ tick, inst, vel });
-const LEN = { 0: 240, 1: 120, 2: 60, '-2': 960 };
+const LEN = { 0: 240, 1: 120, 2: 60, 3: 30, '-2': 960 };
 const ticks = (b) => (LEN[b.value] * (b.dotted ? 1.5 : 1) * (b.tuplet ? 2 : 3)) / 3;
 
 describe('Guitar Pro 形式', () => {
   it('どの小節も長さの合計が 4拍になる', () => {
-    for (const grid of [3, 4]) {
+    for (const grid of [3, 4, 8]) {
       for (let mask = 0; mask < 1 << grid; mask++) {
         const notes = [];
         for (let i = 0; i < grid; i++) if (mask & (1 << i)) notes.push(n(240 + (i * 240) / grid, 'snare'));

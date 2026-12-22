@@ -86,12 +86,18 @@ def prepare(video, start, split, status, cancelled):
         convert(source, "mix.mp3", start)
         drums = False
         if split:
-            status("ドラムを分離しています。初回はモデルを取得するため数分かかります…")
+            status("ドラムとギターを分離しています。初回はモデルを取得するため数分かかります…")
             try:
-                run([sys.executable, "-m", "demucs", "-n", "htdemucs", "--two-stems", "drums",
+                run([sys.executable, "-m", "demucs", "-n", "htdemucs_6s",
                      "--shifts", "0", "-o", "parts", "mix.mp3"], folder, cancelled, 2400)
-                convert(folder / "parts/htdemucs/mix/drums.wav", "drums.mp3")
-                convert(folder / "parts/htdemucs/mix/no_drums.wav", "backing.mp3")
+                parts = folder / "parts/htdemucs_6s/mix"
+                convert(parts / "drums.wav", "drums.mp3")
+                convert(parts / "guitar.wav", "guitar.mp3")
+                mix = [imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-loglevel", "error"]
+                for part in ("vocals", "bass", "guitar", "piano", "other"):
+                    mix.extend(["-i", str(parts / (part + ".wav"))])
+                run([*mix, "-filter_complex", "amix=inputs=5:normalize=0,alimiter=latency=1",
+                     "-b:a", "192k", "backing.mp3"], folder, cancelled, 180)
                 drums = True
             except ImportErrorMessage:
                 if cancelled.is_set():
@@ -103,5 +109,6 @@ def prepare(video, start, split, status, cancelled):
             archive.write(folder / "mix.mp3", "mix.mp3")
             if drums:
                 archive.write(folder / "drums.mp3", "drums.mp3")
+                archive.write(folder / "guitar.mp3", "guitar.mp3")
                 archive.write(folder / "backing.mp3", "backing.mp3")
         return out.getvalue()
