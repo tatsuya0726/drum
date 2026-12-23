@@ -22,7 +22,7 @@ export function newCapture(file, title) {
   };
 }
 
-export function initCaptures(container, analyze, toast) {
+export function initCaptures(container, analyze, toast, practice) {
   async function refresh() {
     container.replaceChildren();
     container.classList.add('hidden');
@@ -59,6 +59,7 @@ export function initCaptures(container, analyze, toast) {
           };
           actions.append(b);
         }
+        if (row.scored && practice) button('練習', practice);
         if (row.scored) button('譜面 .gp5', entry => download(entry.gp5, entry.title + '.gp5'));
         button('音声を保存', entry => download(entry.blob, audioName(entry.title, entry.blob.type)));
         if (row.drums) button('ドラムを保存', entry => download(entry.drums, entry.title + '-drums.mp3'));

@@ -84,13 +84,13 @@ function buildVoice(measure, timeSig, which) {
  * 譜面全体を描画する
  * @returns {{ boxes: Array<{x,y,w,h}>, cursorX: (measure, tick) => number }} 座標はコンテナ内 px
  */
-export function renderScore(container, score, { width, canvas } = {}) {
+export function renderScore(container, score, { width, canvas, compact = false } = {}) {
   // canvas を渡すとキャンバスに描く (映像に重ねるとき用。画像にした SVG では譜面の字体が使えないため)
   if (!canvas) container.innerHTML = '';
   const W = Math.max(320, width ?? container.clientWidth);
   const ts = score.timeSig;
   const perLine = Math.max(1, Math.min(score.measures.length, W >= 1000 ? 4 : W >= 640 ? 3 : W >= 420 ? 2 : 1));
-  const lineH = 150;
+  const lineH = compact && W < 420 ? 128 : 150;
   const marginX = 12;
   const firstExtra = 70;
   const lines = Math.ceil(score.measures.length / perLine) || 1;
@@ -118,7 +118,7 @@ export function renderScore(container, score, { width, canvas } = {}) {
     const baseW = (inner - firstExtra) / perLine;
     const x = marginX + (col === 0 ? 0 : firstExtra + baseW * col);
     const w = baseW + (col === 0 ? firstExtra : 0);
-    const y = line * lineH + 30;
+    const y = line * lineH + (lineH === 128 ? 19 : 30);
     const stave = new Stave(x, y, w);
     if (col === 0) {
       stave.addClef('percussion');

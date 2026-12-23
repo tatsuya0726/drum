@@ -3,6 +3,9 @@ import { INSTRUMENTS, PPQ, instrumentById } from '../drums.js';
 import { measureTicks, ticksPerBeat } from '../audio/sequencer.js';
 import { CLICK_MODES, clickTicks, isRestBar } from '../audio/clicks.js';
 import { analyzeTake } from './analysis.js';
+import { importPracticeScore } from './practice-score.js';
+import { initScoreFolder } from './score-folder.js';
+import { renderGuitarTab } from './guitar-tab.js';
 import { initSongImport } from './song-import.js';
 import { SongSync, deleteSong, songBuffer } from './songs.js';
 import { CATEGORIES, PRESETS, presetById } from './presets.js';
@@ -148,7 +151,8 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
     root.innerHTML = '';
     const { mine, presets } = allPhrases();
     const own = mine.filter((p) => !p.group);
-    const imported = mine.filter((p) => p.group);
+    const scores = mine.filter(p => p.group && p.id.startsWith('gp5-'));
+    const books = mine.filter(p => p.group && !p.id.startsWith('gp5-'));
 
     // 種類ごとのタブ (基本ビート・16ビート…・マイフレーズ・取り込んだ教本)
     // 教本は一番よく使うので先頭に置く
@@ -157,7 +161,8 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
     const all = [...mine, ...presets];
     const favItems = favIds.map((id) => all.find((p) => p.id === id)).filter(Boolean);
     if (favItems.length) tabs.push({ id: 'favs', name: '★ お気に入り', items: favItems });
-    if (imported.length) tabs.push({ id: 'books', name: '教本', items: imported });
+    if (scores.length) tabs.push({ id: 'scores', name: '楽譜', items: scores });
+    if (books.length) tabs.push({ id: 'books', name: '教本', items: books });
     if (own.length) tabs.push({ id: 'mine', name: 'マイフレーズ', items: own });
     tabs.push(...CATEGORIES.map((c) => ({ id: c.id, name: c.name, items: presets.filter((p) => p.category === c.id) })));
     if (!tabs.some((t) => t.id === hub.tab)) hub.tab = tabs[0].id;
@@ -185,7 +190,8 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
       root.appendChild(lvBar);
     }
 
-    if (tab.id === 'books') {
+    if (tab.id === 'books' || tab.id === 'scores') {
+      const imported = tab.items;
       const groups = [...new Set(imported.map((p) => p.group))].sort((a, b) => a.localeCompare(b, 'ja'));
       if (hub.book && groups.includes(hub.book)) renderBook(hub.book, imported.filter((p) => p.group === hub.book), stats);
       else renderBookList(groups, imported, stats);
@@ -228,6 +234,12 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
       <div><b>${esc(name)}</b><small>${items.length}フレーズ</small></div>
       <button class="icon-btn" data-del-group="${esc(name)}" title="この教本ごと削除" aria-label="この教本ごと削除"><svg class="ic"><use href="#i-trash" /></svg></button>`;
     root.appendChild(head);
+    if (hub.tab === 'scores') {
+      head.querySelector('[data-hub-book]').setAttribute('aria-label', '楽譜の一覧へ');
+      const remove = head.querySelector('[data-del-group]');
+      remove.title = 'この端末から楽譜を削除';
+      remove.setAttribute('aria-label', remove.title);
+    }
     const sorted = [...items].sort(byOrder);
     const sections = [];
     for (const p of sorted) {
@@ -326,7 +338,7 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
         }
       });
       const groups = new Set(phrases.map((p) => p.group));
-      const old = listDocs().filter((d) => groups.has(d.group));
+      const old = listDocs().filter((d) => !d.id.startsWith('gp5-') && groups.has(d.group));
       const oldIds = new Map(old.map((d) => [`${d.group}\n${d.title}`, d.id]));
       const docs = phrases.map((p) => {
         const doc = makeDoc(p);
@@ -340,7 +352,7 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
       // 古いフレーズを先に消して容量を空ける
       deleteDocs(old.map((d) => d.id));
       const saved = saveDocs(docs);
-      if (hub.book && !groups.has(hub.book)) hub.book = null;
+      if (hub.tab === 'books' && hub.book && !groups.has(hub.book)) hub.book = null;
       renderHub();
       const replaced = old.length ? ` (${[...groups].filter((g) => old.some((d) => d.group === g)).length}冊を入れ替え)` : '';
       if (saved < docs.length) toast(`保存容量が足りず、${docs.length}個中${saved}個だけ取り込みました。使わない教本を削除してください`, 8000);
@@ -369,7 +381,7 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
     const bookBtn = e.target.closest('[data-hub-book]');
     if (bookBtn) {
       setHub({ book: bookBtn.dataset.hubBook || null });
-      window.scrollTo({ top: $('phrase-sections').offsetTop - 70 });
+      $('phrase-sections').scrollIntoView({ block: 'start' });
       return;
     }
     const lvBtn = e.target.closest('[data-hub-level]');
@@ -381,7 +393,7 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
     if (delGroup) {
       e.preventDefault();
       const name = delGroup.dataset.delGroup;
-      const ids = listDocs().filter((d) => d.group === name).map((d) => d.id);
+      const ids = listDocs().filter(d => d.group === name && d.id.startsWith('gp5-') === (hub.tab === 'scores')).map(d => d.id);
       if (confirm(`「${name}」の${ids.length}個のフレーズを削除しますか? (録音は残ります)`)) {
         const songs = new Set(ids.map((id) => loadDoc(id)?.song?.id).filter(Boolean));
         deleteDocs(ids);
@@ -444,10 +456,10 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
     const p = g.phrase;
     if (!p) return [];
     // お気に入りタブから開いたときはお気に入りの中で前後に動く
-    if (hub.tab === 'favs' && favs().has(p.id)) return (getSetting(FAV_KEY) ?? []).filter((id) => loadPhrase(id));
+    if (!p.sourceBars && hub.tab === 'favs' && favs().has(p.id)) return (getSetting(FAV_KEY) ?? []).filter((id) => loadPhrase(id));
     if (p.preset) return PRESETS.filter((x) => x.category === p.category).map((x) => x.id);
     const { mine } = allPhrases();
-    if (p.group) return mine.filter((x) => x.group === p.group).sort(byOrder).map((x) => x.id);
+    if (p.group) return mine.filter(x => x.group === p.group && x.id.startsWith('gp5-') === p.id.startsWith('gp5-')).sort(byOrder).map((x) => x.id);
     return mine.filter((x) => !x.group).map((x) => x.id);
   }
 
@@ -475,11 +487,18 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
     const p = g.phrase;
     const st = allStats().phrases[p.id];
     $('pv-title').textContent = p.title;
+    $('practice-view').classList.toggle('gp-practice', !!p.sourceBars);
+    const transport = ['.pv-tempo', '.pv-buttons', '#pv-pos'].map(sel => document.querySelector(sel));
+    if (p.sourceBars) document.querySelector('.pv-head').after(...transport);
+    else document.querySelector('.pv-controls').prepend(...transport);
+    $('pv-tab').classList.toggle('hidden', !p.guitar);
+    renderGuitarTab($('pv-guitar'), { from: p.order, bars: p.sourceBars }, p.guitar, p.tuning,
+      t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0'));
     const stars = starsOf(st?.best ?? 0);
     $('pv-meta').innerHTML = `${p.level ? `<span class="pc-level">Lv${p.level}</span>` : `<span class="pc-level mine">${p.group ? esc(p.kind ?? 'フレーズ') : 'MY'}</span>`}
       <span class="pc-stars ${stars ? '' : 'none'}">${starStr(stars)}</span>
       <span>${st ? `ベスト ${st.best}点 (${st.bestBpm}BPM) · 録音 ${st.takes}回${st.maxBpmCleared ? ` · 80点以上の最速 ${st.maxBpmCleared}BPM` : ''}` : 'まだ録音がありません'}</span>`;
-    $('pv-edit').textContent = p.mine ? '編集' : 'コピーして編集';
+    $('pv-edit').textContent = p.sourceBars ? '複製' : p.mine ? '編集' : 'コピーして編集';
     const on = favs().has(p.id);
     $('pv-fav').textContent = on ? '★' : '☆';
     $('pv-fav').classList.toggle('on', on);
@@ -494,7 +513,7 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
     const v = variant();
     const el = $('pv-notation');
     try {
-      g.notation = notationModule.renderScore(el, v, { width: el.clientWidth });
+      g.notation = notationModule.renderScore(el, v, { width: el.clientWidth, compact: !!v.sourceBars });
     } catch (err) {
       console.error(err);
       g.notation = null;
@@ -552,6 +571,7 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
   $('pv-back').addEventListener('click', () => {
     stopAll();
     setView('home');
+    if (g.phrase?.sourceBars) $('phrase-sections').scrollIntoView({ block: 'start' });
   });
 
   $('pv-fav').addEventListener('click', () => {
@@ -565,7 +585,7 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
   $('pv-edit').addEventListener('click', () => {
     stopAll();
     const p = g.phrase;
-    if (p.mine && !g.shift.ticks) {
+    if (p.mine && !g.shift.ticks && !p.sourceBars) {
       openDoc(loadDoc(p.id));
       return;
     }
@@ -712,8 +732,58 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
     savePrefs();
   });
 
+  const scoreFolder = initScoreFolder(toast);
+  function closeScores() {
+    $('gp-panel').classList.add('hidden');
+    document.body.classList.remove('modal-open');
+  }
+  $('gp-close').onclick = closeScores;
+  $('gp-open').onclick = () => {
+    $('gp-status').textContent = '';
+    $('gp-panel').classList.remove('hidden');
+    document.body.classList.add('modal-open');
+    const list = $('gp-recent');
+    list.replaceChildren();
+    const scores = listDocs().filter(d => d.id.startsWith('gp5-'));
+    for (const group of new Set(scores.map(d => d.group))) {
+      const button = document.createElement('button');
+      button.className = 'book-card';
+      const name = document.createElement('b');
+      name.textContent = group;
+      const desc = document.createElement('small');
+      desc.textContent = 'この端末 · 練習する区間を選ぶ ›';
+      button.append(name, desc);
+      button.onclick = () => {
+        closeScores();
+        setHub({ tab: 'scores', book: group });
+        $('phrase-sections').scrollIntoView({ block: 'start' });
+      };
+      list.append(button);
+    }
+  };
+  async function practiceScore(blob, name, close) {
+    const first = await importPracticeScore(blob, name);
+    close();
+    setHub({ tab: 'scores', book: first.group });
+    await openPhrase(first.id);
+  }
+  $('gp-input').onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    $('gp-status').textContent = '楽譜を読み込んでいます…';
+    try {
+      await practiceScore(file, file.name, closeScores);
+    } catch (err) {
+      $('gp-status').textContent = err.message;
+    }
+  };
+  if (scoreFolder.fromLink) $('gp-open').click();
+
   // 曲から楽譜を作る
   initSongImport({
+    scoreFolder,
+    practiceScore,
     player,
     toast,
     renderScore: (el, score, opts) => {
@@ -739,6 +809,7 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
     const n = g.phrase.measures.length;
     from = Math.max(0, Math.min(n - 1, from));
     to = Math.max(from, Math.min(n - 1, to));
+    if (g.mode === 'listen' && g.phrase.sourceBars) stopAll();
     g.range = from === 0 && to === n - 1 ? null : { from, to };
     renderRangeUI();
     markRange();
@@ -749,7 +820,8 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
   function renderRangeUI() {
     const n = g.phrase.measures.length;
     $('pv-range-row').classList.toggle('hidden', n < 2);
-    const opts = Array.from({ length: n }, (_, i) => `<option value="${i}">${i + 1}小節目</option>`).join('');
+    const first = g.phrase.sourceBars ? g.phrase.order : 1;
+    const opts = Array.from({ length: n }, (_, i) => `<option value="${i}">${i + first}小節目</option>`).join('');
     $('pv-range-from').innerHTML = opts;
     $('pv-range-to').innerHTML = opts;
     $('pv-range-from').value = String(g.range?.from ?? 0);
@@ -757,7 +829,7 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
     $('pv-range-banner').classList.toggle('hidden', !g.range);
     if (g.range) {
       const { from, to } = g.range;
-      $('pv-range-label').textContent = `${from === to ? `${from + 1}小節目` : `${from + 1}〜${to + 1}小節目`}だけ練習中 (手本・ライブ採点)`;
+      $('pv-range-label').textContent = `${from === to ? `${from + first}小節目` : `${from + first}〜${to + first}小節目`}だけ練習中 (手本・ライブ採点)`;
     }
   }
 
@@ -1755,6 +1827,10 @@ export function initGame({ player, toast, setView, openDoc, onPracticeEnter }) {
           box.classList.add('playing');
           box.querySelector('.cursor').style.left = `${g.notation.cursorX(mi, pos.tick) - box.offsetLeft}px`;
         }
+      }
+      if (g.phrase.guitar && $('pv-tab').open) {
+        const current = overlay.querySelector('.mbox.playing')?.dataset.measure;
+        Array.from($('pv-guitar').children).forEach((el, i) => el.classList.toggle('playing', String(i) === current));
       }
       if (g.mode === 'live') liveTick();
       g.songSync?.tick();

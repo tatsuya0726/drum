@@ -1,3 +1,4 @@
+import { scoreFileName } from './score-folder.js';
 import { renderGuitarTab } from './guitar-tab.js';
 import { guitarBars, suggestTuning, TUNINGS } from '../transcribe/guitar.js';
 import { resolveTempo, fixedBeats, tempoMap } from '../transcribe/tempo.js';
@@ -87,7 +88,7 @@ export function trimBars(bars) {
 
 const PREVIEW_BARS = 4;
 
-export function initSongImport({ player, toast, renderScore }) {
+export function initSongImport({ player, toast, renderScore, scoreFolder, practiceScore }) {
   const st = { file: null, feat: null, act: null, bpm: 120, beats: [], shift: 0, sens: 0.5, result: null, phrases: [], view: 0, auditing: false };
   const dlg = $('songimp');
 
@@ -120,7 +121,7 @@ export function initSongImport({ player, toast, renderScore }) {
   });
   const refreshCaptures = initCaptures($('si-library'), entry => {
     if (!$('si-source').classList.contains('hidden')) return importSong(entry.blob, entry);
-  }, toast);
+  }, toast, entry => practiceScore(entry.gp5, entry.title, close));
 
   function open() {
     dlg.classList.remove('hidden');
@@ -315,6 +316,7 @@ export function initSongImport({ player, toast, renderScore }) {
 
   async function importSong(file, entry = null) {
     st.entry = entry;
+    $('si-folder-status').textContent = '';
     $('si-drums').classList.toggle('hidden', !entry?.drums);
     $('si-stored').classList.toggle('hidden', !entry);
     if (entry) {
@@ -371,9 +373,12 @@ export function initSongImport({ player, toast, renderScore }) {
       $('si-progress').classList.add('hidden');
       $('si-result').classList.remove('hidden');
       recompute();
-      if (entry && !entry.unsaved && st.phrases.length) {
+      if (!st.phrases.length) return;
+      const title = $('si-name').value || 'drums';
+      const gp5 = makeScore(title);
+      if (entry && !entry.unsaved) {
         try {
-          const saved = await attachScore(entry.id, makeScore(entry.title));
+          const saved = await attachScore(entry.id, gp5);
           if (st.file === file) $('si-storage').textContent = saved
             ? '音声と自動採譜した .gp5 をアプリ内に保存しました。'
             : 'この録音は削除されています。';
@@ -381,6 +386,7 @@ export function initSongImport({ player, toast, renderScore }) {
           if (st.file === file) $('si-storage').textContent = '音声は保存済みです。譜面は下のボタンから保存してください。';
         }
       }
+      if (st.file === file) await saveToFolder(gp5, title, false);
     } catch (err) {
       if (st.file !== file) return;
       console.error(err);
@@ -432,6 +438,7 @@ export function initSongImport({ player, toast, renderScore }) {
 
   function recompute() {
     stopAudition();
+    $('si-folder-status').textContent = '';
     const map = st.beats === st.auto.beats && st.auto.parts ? st.auto : null;
     const guide = $('si-guitar-on').checked;
     st.result = st.act
@@ -455,7 +462,10 @@ export function initSongImport({ player, toast, renderScore }) {
     $('si-summary').textContent = st.phrases.length
       ? `${st.bars.length}小節 · ドラム ${notes}音${st.guitar ? " · ギター " + st.guitar.reduce((n, b) => n + b.notes.length, 0) + "音" : ""}${st.act ? '' : ' (AI を読み込めなかったので、簡易的な読み取りです。通信を確かめてやり直してください)'}`
       : 'ドラムの音が見つかりませんでした。感度を上げてみてください';
-    $('si-save').disabled = !st.phrases.length;
+    for (const id of ['si-save', 'si-download-score', 'si-practice', 'si-share-score']) $(id).disabled = !st.phrases.length;
+    $('si-share-score').classList.toggle('hidden', !navigator.canShare?.({
+      files: [new File(['gp5'], 'drums.gp5', { type: 'application/octet-stream' })],
+    }));
     $('si-repeat').classList.toggle('hidden', !st.phrases.length);
     $('si-repeat').textContent = st.entry?.backing ? 'ドラムなしの伴奏で反復練習' : '原曲で反復練習';
     showPreview(Math.min(st.view, Math.max(0, st.phrases.length - 1)));
@@ -472,7 +482,7 @@ export function initSongImport({ player, toast, renderScore }) {
     st.view = Math.max(0, Math.min(st.phrases.length - 1, i));
     const ph = st.phrases[st.view];
     if (ph.bars[0].tempo) $('si-exact').value = ph.bars[0].tempo;
-    renderGuitarTab($('si-guitar'), ph, st.guitar, st.tuning, mmss);
+    renderGuitarTab($('si-guitar'), ph, st.guitar?.slice(ph.from - 1, ph.to), st.tuning, mmss);
     $('si-prev-label').textContent = `${ph.from}〜${ph.to}小節 (${mmss(Math.max(0, ph.bars[0].start))}〜) ${st.view + 1}/${st.phrases.length}`;
     $('si-prev-prev').disabled = st.view === 0;
     $('si-prev-next').disabled = st.view >= st.phrases.length - 1;
@@ -578,14 +588,41 @@ export function initSongImport({ player, toast, renderScore }) {
     return new Blob([bytes], { type: 'application/octet-stream' });
   }
 
-  $('si-save').addEventListener('click', () => {
-    const name = $('si-name').value.trim() || 'drums';
+  const scoreName = () => $('si-name').value.trim() || 'drums';
+  async function saveToFolder(blob, name, manual) {
+    const file = st.file;
     try {
-      download(makeScore(name), name + '.gp5');
-      toast('譜面のダウンロードを開始しました', 3500);
+      const result = await scoreFolder.save(blob, name, manual);
+      if (st.file !== file) return;
+      if (result) {
+        $('si-folder-status').textContent = result;
+        toast(result, 3500);
+      } else if (manual) {
+        download(blob, scoreFileName(name) + '.gp5');
+        toast('譜面のダウンロードを開始しました', 3500);
+      }
     } catch (err) {
-      console.error(err);
-      toast(`保存できませんでした: ${err.message}`, 6000);
+      if (st.file !== file) return;
+      const message = err.name === 'Error' ? err.message : 'フォルダに保存できませんでした。保存先を選び直すか、ダウンロードしてください。';
+      $('si-folder-status').textContent = message;
+      toast(message, 5500);
     }
-  });
+  }
+
+  function bind(id, run) {
+    $(id).onclick = async () => {
+      const name = scoreName();
+      try {
+        await run(makeScore(name), name);
+      } catch (err) {
+        if (err.name !== 'AbortError') toast('楽譜を処理できませんでした。' + err.message, 5000);
+      }
+    };
+  }
+  bind('si-save', (blob, name) => saveToFolder(blob, name, true));
+  bind('si-download-score', (blob, name) => download(blob, scoreFileName(name) + '.gp5'));
+  bind('si-practice', (blob, name) => practiceScore(blob, name, close));
+  bind('si-share-score', (blob, name) => navigator.share({
+    files: [new File([blob], scoreFileName(name) + '.gp5', { type: 'application/octet-stream' })],
+  }));
 }

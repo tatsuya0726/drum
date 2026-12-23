@@ -2,7 +2,7 @@
 import { PPQ } from '../drums.js';
 
 // 楽器 → [MIDI の音番号, 使いたい弦]。ドラムトラックではフレット番号が MIDI の音番号になる
-const DRUMS = {
+export const DRUMS = {
   crash: [49, 1],
   ride: [51, 1],
   hhc: [42, 2],

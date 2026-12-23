@@ -89,6 +89,7 @@
         <div class="hub-help">
           <p>フレーズを選んで、メトロノームに合わせて叩いて録音すると採点されます。録音はフレーズごとに保存され、点数の推移で上達が分かります。</p>
           <div class="hub-actions">
+            <button class="btn btn-accent" id="gp-open"><svg class="ic"><use href="#i-music" /></svg>楽譜で練習</button>
             <button class="btn" id="hub-calibrate" title="マイクと音の遅れを計って採点を正確にします">タイミング補正 <small class="muted" id="hub-latency"></small></button>
             <button class="btn" id="create-btn"><svg class="ic"><use href="#i-plus" /></svg>フレーズを作る</button>
             <label class="btn" title="フレーズ集ファイル (.json) をこの端末に取り込みます">
@@ -128,6 +129,10 @@
           <div class="overlay" id="pv-overlay"></div>
         </div>
 
+        <details class="gp-tab hidden" id="pv-tab">
+          <summary>ギター TAB · 曲の位置を確認</summary>
+          <div class="si-guitar" id="pv-guitar"></div>
+        </details>
         <div class="pv-grid">
           <div class="card pv-controls">
             <div class="pv-tempo">
@@ -458,12 +463,32 @@
       <button class="big-btn ms-start" id="ms-start"><svg class="ic"><use href="#i-play" /></svg><span>スタート</span></button>
     </div>
 
+    <div class="songimp hidden" id="gp-panel" role="dialog" aria-modal="true" aria-label="楽譜で練習">
+      <div class="songimp-box">
+        <header class="songimp-head"><b>楽譜で練習</b><button class="icon-btn" id="gp-close" aria-label="閉じる">✕</button></header>
+        <p class="note">このアプリで作った .gp5 を読み込むと、最大4小節ずつ練習できます。次回はホームの「楽譜」から開けます。</p>
+        <label class="btn btn-accent"><input type="file" id="gp-input" hidden />楽譜を選ぶ (.gp5)</label>
+        <p class="note">iPhone は「ファイルを選択」→「ブラウズ」→「Google ドライブ」→「楽譜」。表示されないときは「ファイル」アプリの「…」→「編集」でドライブをオンにしてください。</p>
+        <a id="gp-drive" class="btn hidden" target="_blank" rel="noopener noreferrer">Google ドライブの「楽譜」を開く ↗</a>
+        <p role="status" id="gp-status" class="note"></p>
+        <div id="gp-recent" class="book-list"></div>
+        <div class="si-pc">
+          <b>採譜した楽譜の保存先</b>
+          <p class="note" data-folder-name></p>
+          <div class="si-row">
+            <button class="btn small" data-choose-folder></button>
+            <button class="btn small hidden" id="gp-disconnect">自動保存を解除</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <div class="songimp hidden" id="songimp" role="dialog" aria-label="曲から楽譜を作る">
       <div class="songimp-box">
         <header class="songimp-head"><b>曲から楽譜を作る</b><button class="icon-btn" id="si-close" aria-label="閉じる">✕</button></header>
         <div id="si-source" class="hidden">
           <p>ドラム譜と、曲の位置を追うためのギター TAB を作ります（.gp5）。</p>
           <p class="note">自分の動画や利用許可のある動画を使ってください。録音と譜面はこの端末のアプリ内に保存します。</p>
+          <div class="si-row"><span class="note" data-folder-name></span><button class="btn small" data-choose-folder></button></div>
           <button class="btn btn-accent hidden" id="si-direct">YouTube を再生して録音開始</button>
           <details id="si-setup" class="si-pc">
             <summary>動画を再生せずに採譜する（PC 版）</summary>
@@ -550,7 +575,12 @@
           </div>
           <label class="si-row"><span>名前</span><input id="si-name" type="text" /></label>
           <p class="note">AI が音から自動で読み取るので、間違いもあります (特にタムとジャズ)。試聴して、テンポが倍・半分になっていたり小節の頭がずれていたりしたら上のボタンで直してください。細かい音は、保存したファイルを Guitar Pro で開いて直せます。4/4拍子の曲向けです。曲はこの端末の中だけで処理され、どこにも送信されません。</p>
-          <button class="btn btn-accent" id="si-save">Guitar Pro 用 (.gp5) に保存</button>
+          <button class="btn btn-accent" id="si-practice">この楽譜で練習</button>
+          <div class="si-row"><span class="note" data-folder-name></span><button class="btn small" data-choose-folder></button></div>
+          <p class="note" id="si-folder-status" role="status"></p>
+          <button class="btn" id="si-save">Guitar Pro 用 (.gp5) に保存</button>
+          <button class="btn hidden" id="si-share-score">共有 · Google ドライブに保存</button>
+          <button class="btn hidden" id="si-download-score">ダウンロード (.gp5)</button>
         </div>
       </div>
     </div>

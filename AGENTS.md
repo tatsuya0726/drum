@@ -87,3 +87,7 @@ npm run build
 - `npm run build` の最後に scripts/pc-package.mjs で dist/drum-pc.zip を作る。公開版にサーバーはない。PC 版は pc/start.py が専用の仮想環境を用意し、pc/server.py が同じビルドを配信する。自宅 Wi-Fi の接続は任意。接続キーは起動時に生成する。接続 URL・QR・音源は公開しない。
 - 取得は pc/audio.py（yt-dlp と FFmpeg）。任意の Demucs (htdemucs_6s) でドラム、ギター、ドラム抜き伴奏に分離。src/game/pc-import.js から同一オリジンの API だけを呼ぶ。基本テンポは原曲、分離成功時はドラムを ADTOF に、ギターを Basic Pitch に渡す。PC 版も .gp5 はブラウザで作成する。
 - 開発時はビルド後に `python3 pc/start.py`。配布前に ZIP に英語アプリや仮想環境・ユーザーのファイルが入っていないことを確認する。
+
+### 保存先とスマホでの楽譜練習
+- `src/game/score-folder.js` が対応 PC の保存先ハンドルを IndexedDB に記憶。PC 版 Google ドライブの同期フォルダを本人が選択する。Drive API へのアップロードではない。URL のフラグメント `#drive=フォルダID` は「楽譜で練習」にフォルダを開くリンクを出すためだけに使い、公開コードには個人の ID を含めない。
+- `src/game/read-gp5.js` は `src/export/gp5.js` が出力する 4/4 の GP5.10 専用。変更時は読み書きの往復テストも行う。`practice-score.js` は同一テンポの最大4小節を1つの練習データにする。ID が gp5- の譜面は教本とは分け、同名の教本の再取り込みや削除に巻き込まない。

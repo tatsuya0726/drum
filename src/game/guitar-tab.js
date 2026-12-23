@@ -6,7 +6,7 @@ export function renderGuitarTab(container, phrase, guitar, tuning, mmss) {
   if (!guitar) return;
   for (const [i, bar] of phrase.bars.entries()) {
     const number = phrase.from + i;
-    const part = guitar[number - 1];
+    const part = guitar[i];
     const figure = document.createElement('div');
     const label = document.createElement('b');
     const time = Math.max(0, bar.start);

@@ -2972,3 +2972,29 @@ body.modal-open {
 .si-guitar .playing { outline: 2px solid var(--accent); border-radius: 4px; }
 .si-guitar .playing b { color: #b6330d; }
 #si-bpm { overflow-wrap: anywhere; }
+
+/* スマホの楽譜読み込みと練習中の TAB */
+#gp-panel p, #si-folder-status { margin: 0; line-height: 1.65; overflow-wrap: anywhere; }
+#gp-panel .si-pc p { margin: 8px 0; }
+#gp-status:empty, #gp-recent:empty, #si-folder-status:empty { display: none; }
+#gp-recent { grid-template-columns: minmax(0, 1fr); }
+.gp-tab { margin: 10px 0; padding: 12px; border-radius: 12px; background: white; color: #25364d; }
+.gp-tab summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.gp-tab[open] summary { margin-bottom: 12px; }
+#pv-title, [data-folder-name] { overflow-wrap: anywhere; }
+#phrase-sections { scroll-margin-top: 70px; }
+.gp-practice { gap: 8px; }
+.gp-practice > .pv-tempo, .gp-practice > .pv-pos { margin: 0; }
+.gp-practice > .pv-buttons {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  margin: 0 auto;
+  width: min(100%, 430px);
+  padding: 5px;
+  background: var(--surface);
+  border-radius: 18px;
+  box-shadow: 0 3px 12px #18263812;
+}
+.gp-practice > .pv-buttons button { height: 46px; min-height: 46px; }
+.gp-practice .pv-shift { border-top: none; margin-top: 0; padding-top: 0; }
