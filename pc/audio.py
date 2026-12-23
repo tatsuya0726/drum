@@ -85,15 +85,28 @@ def video_motion(video, folder, start, cancelled):
     # 最初の差分は 1/30 秒。ブラウザと同じ時刻・マス目にそろえる。
     args = [imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-loglevel", "error",
             "-protocol_whitelist", "file,pipe", "-ss", str(start), "-i", str(path), "-an"]
-    filters = ("fps=30:start_time=0,scale=128:80:flags=area,format=gray,"
-               "tblend=all_mode=difference,scale=32:20:flags=area")
-    run([*args, "-filter_threads", "1", "-vf", filters, "-frames:v", "27000",
-         "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "gray", "motion.bin"],
-        folder, cancelled, 420)
+    filters = ("[0:v]fps=30:start_time=0,scale=128:80:flags=area,format=gray,split=2[a][b];"
+               "[a]tblend=all_mode=difference,scale=32:20:flags=area[delta];"
+               "[b]select='not(mod(n,6))',scale=32:20:flags=area[views]")
+    raw = ["-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "gray"]
+    run([*args, "-filter_complex_threads", "1", "-filter_complex", filters,
+         "-map", "[delta]", "-frames:v", "27000", *raw, "motion.bin",
+         "-map", "[views]", "-frames:v", "4500", *raw, "views.bin"], folder, cancelled, 420)
     if (folder / "motion.bin").stat().st_size < 640 * 15:
         raise ImportErrorMessage("映像が短すぎます。")
-    run([*args, "-ss", "2", "-frames:v", "1", "-vf", "scale=560:-2", "kit.jpg"],
-        folder, cancelled, 90)
+    script = Path(__file__).resolve().with_name("cameras.mjs")
+    cameras = json.loads(run([str(node_path()), str(script)], folder, cancelled, 60))
+    (folder / "cameras.json").write_text(json.dumps(cameras), encoding="utf-8")
+    if cameras["posters"]:
+        select = "+".join(f"eq(n,{index})" for index in cameras["posters"])
+        try:
+            run([*args, "-vf", f"fps=30:start_time=0,select='{select}',scale=560:-2",
+                 "-fps_mode", "passthrough", "-start_number", "0", "-frames:v", str(len(cameras["posters"])),
+                 "kit-%d.jpg"], folder, cancelled, 240)
+        except ImportErrorMessage:
+            if cancelled.is_set():
+                raise
+            # 見本画像を作れなくても、自動判定には影響しない。
 
 
 def prepare(video, start, split, status, cancelled, visual=False):
@@ -146,8 +159,9 @@ def prepare(video, start, split, status, cancelled, visual=False):
             archive.write(folder / "mix.mp3", "mix.mp3")
             if motion:
                 archive.write(folder / "motion.bin", "motion.bin")
-                if (folder / "kit.jpg").is_file():
-                    archive.write(folder / "kit.jpg", "kit.jpg")
+                archive.write(folder / "cameras.json", "cameras.json")
+                for image in folder.glob("kit-*.jpg"):
+                    archive.write(image, image.name)
             if drums:
                 archive.write(folder / "drums.mp3", "drums.mp3")
                 archive.write(folder / "guitar.mp3", "guitar.mp3")

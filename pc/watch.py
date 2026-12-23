@@ -48,7 +48,8 @@ def transcribe(video, start, visual, progress):
             split = "guitar.mp3" in archive.namelist()
             motion = "motion.bin" in archive.namelist()
             if motion:
-                (work / "motion.bin").write_bytes(archive.read("motion.bin"))
+                for name in ("motion.bin", "cameras.json"):
+                    (work / name).write_bytes(archive.read(name))
             elif visual:
                 progress("映像の取得・解析ができなかったため音声だけで採譜しました。")
             inputs = [("mix", "mix", 22050), ("drums", "drums" if split else "mix", 44100)]
@@ -68,7 +69,13 @@ def transcribe(video, start, visual, progress):
             raise audio.ImportErrorMessage("採譜できませんでした。曲の長さや楽器の音を確認してください。") from exc
         if motion:
             stats = json.loads((work / "stats.json").read_text(encoding="utf-8"))
-            progress(f"映像と一致した打音 {stats['confirmed']} 件、補った候補 {stats['added']} 件")
+            progress(f"画角 {stats['views']} 種類、音と動きの一致 {stats['confirmed']} 打、補った候補 {stats['added']} 打")
+            changed = stats["changedBars"]
+            if changed:
+                progress(f"音声のみと異なる小節 {len(changed)} か所（小節番号 " +
+                         "、".join(map(str, changed[:30])) + (" ほか" if len(changed) > 30 else "") + "）")
+            else:
+                progress("映像で補正できる打音がなく、音声のみの譜面と同じです。")
         return title, (work / "output.gp5").read_bytes(), split
 
 

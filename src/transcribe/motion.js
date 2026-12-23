@@ -1,4 +1,5 @@
 // 連続した映像の輝度差を 32×20 のマスに平均したもの。1枚目は時刻 1/30 秒。
+import { mapCameras } from './cameras.js';
 import { CLASSES, pickHits } from './adtof.js';
 
 export const COLS = 32, ROWS = 20, RATE = 30;
@@ -44,28 +45,34 @@ function background(data) {
 
 // 各楽器の強い打音に合わせて、近傍のフレームと比べた動きの増分を測る。
 // 前半・後半の両方で同じ場所に繰り返し動きが現れる場合だけ推定を採用する。
-export function analyzeMotion(data, act) {
+export function analyzeMotion(data, act, cameras, toms) {
   if (!act || !data?.length || data.length % SIZE || data.length > 900 * RATE * SIZE) return null;
   const { base, blocked } = background(data);
-  const valid = f => f >= 5 && f + 5 < base.length && !blocked[f];
+  const { ids, views } = mapCameras(base, blocked, cameras);
+  if (!views.length) return null;
+  const valid = f => f >= 5 && f + 5 < base.length && !blocked[f] && ids[f] >= 0;
   const value = (f, i) => Math.max(0, data[f * SIZE + i] - base[f] - 2);
   function contrast(f, i) {
     const now = Math.max(value(f - 1, i), value(f, i), value(f + 1, i));
     const other = (value(f - 4, i) + value(f - 3, i) + value(f + 3, i) + value(f + 4, i)) / 4;
     return Math.min(50, now - other);
   }
-  const clear = pickHits(act, 0.38);
-  const zones = {};
-  for (const name of CLASSES) {
-    const times = clear[name].map(h => frame(h.time)).filter(valid);
-    if (times.length < 6) continue;
+  const clear = pickHits(act, 0.5);
+  const timesByName = Object.fromEntries(CLASSES.map(k => [k, clear[k].map(h => frame(h.time)).filter(valid)]));
+  const allTimes = Object.values(timesByName).flat();
+  const groups = { ...timesByName };
+  for (const [name, times] of Object.entries(toms ?? {})) groups[name] = times.map(frame).filter(valid);
+
+  function locate(times, other) {
+    if (times.length < 3) return;
+    const short = times.length < 6;
+    let result;
     const cut = Math.floor(times.length / 2);
-    let best = 6;
+    let best = short ? 10 : 5;
     // 規則的に同時打ちする別の楽器を学習しないよう、その楽器が鳴らない時刻とも比較。
     const known = new Set(times.flatMap(f => [f - 1, f, f + 1]));
-    const negatives = CLASSES.filter(k => k !== name).flatMap(k => clear[k])
-      .map(h => frame(h.time)).filter(f => valid(f) && !known.has(f));
-    if (negatives.length < 3) continue;
+    const negatives = other.filter(f => !known.has(f));
+    if (negatives.length < 2) return;
     const step = Math.max(1, Math.ceil(negatives.length / 160));
     for (let i = 0; i < SIZE; i++) {
       let a = 0, b = 0, n = 0;
@@ -76,23 +83,34 @@ export function analyzeMotion(data, act) {
         if (d >= 6) n++;
       }
       const signal = Math.min(a / cut, b / (times.length - cut));
-      if (n < times.length * 0.55 || signal <= best) continue;
+      if (n < times.length * (short ? 0.75 : 0.55) || signal <= best) continue;
       let noise = 0;
       for (let j = 0; j < negatives.length; j += step) noise += Math.max(0, contrast(negatives[j], i));
       const score = signal - noise / Math.ceil(negatives.length / step);
       if (score > best) {
         best = score;
-        zones[name] = { ...point(i), score };
+        result = { ...point(i), score };
+      }
+    }
+    return result;
+  }
+
+  for (const { id, zones } of views) {
+    const here = f => ids[f] === id;
+    const other = allTimes.filter(here);
+    for (const [name, times] of Object.entries(groups)) {
+      const found = locate(times.filter(here), other);
+      if (found) zones[name] = found;
+    }
+    // 視点が変わると左右や高低が逆転するため、音高の異なるタムごとに位置を学習。
+    if (GROUPS.tom.some(key => zones[key])) delete zones.tom;
+    const entries = Object.entries(zones);
+    for (const [key, p] of entries) {
+      if (entries.some(([, q]) => q !== p && Math.hypot((p.x - q.x) * COLS, (p.y - q.y) * ROWS) < 3)) {
+        delete zones[key];
       }
     }
   }
-  // 同じ動きに2つの楽器を割り当てない。
-  for (const p of Object.values(zones)) {
-    if (Object.values(zones).some(q => q !== p && Math.hypot((p.x - q.x) * COLS, (p.y - q.y) * ROWS) < 3)) {
-      p.ambiguous = true;
-    }
-  }
-  for (const key of Object.keys(zones)) if (zones[key].ambiguous) delete zones[key];
 
   function energy(f, p) {
     if (!valid(f)) return 0;
@@ -107,24 +125,33 @@ export function analyzeMotion(data, act) {
     }
     return (max + second) / 2;
   }
-  return { zones, energy };
+  return { views, ids, energy };
 }
 
 // 位置指定がある楽器は自動推定より優先。映像だけで音符や時刻は作らない。
-export function visualHits(act, sensitivity, motion, points = {}, offsetMs = 0) {
+export function visualHits(act, sensitivity, motion, points = [], offsetMs = 0) {
   const hits = pickHits(act, sensitivity);
   const matches = [];
   const stats = { added: 0, located: 0, confirmed: 0 };
   if (!motion) return { hits, stats, matches };
-  const candidates = pickHits(act, Math.min(1, sensitivity + 0.18));
+  const candidates = pickHits(act, Math.min(1, sensitivity + 0.3));
   for (const name of CLASSES) {
-    const manual = GROUPS[name].filter(inst => points[inst]);
-    if (!manual.length && !motion.zones[name]) continue;
     function match(hit) {
       const f = frame(hit.time + offsetMs / 1000);
-      if (!manual.length) return motion.energy(f, motion.zones[name]) >= 10 ? { score: true } : null;
-      const ranked = manual.map(inst => ({ inst, score: motion.energy(f, points[inst]) })).sort((a, b) => b.score - a.score);
-      return ranked[0].score >= 10 && ranked[0].score > 1.4 * (ranked[1]?.score ?? 0) ? ranked[0] : null;
+      const id = motion.ids[f];
+      const view = motion.views[id];
+      if (!view) return null;
+      const manual = points[id] ?? {};
+      const marked = GROUPS[name].filter(inst => manual[inst]);
+      const options = marked.length ? marked : name === 'tom' ? GROUPS.tom.filter(inst => view.zones[inst]) : [];
+      const zones = marked.length ? manual : view.zones;
+      const threshold = hit.strength < 0.2 ? 13 : 8;
+      if (!options.length) {
+        if (!zones[name] || motion.energy(f, zones[name]) < threshold) return null;
+        return { key: name };
+      }
+      const ranked = options.map(inst => ({ inst, score: motion.energy(f, zones[inst]) })).sort((a, b) => b.score - a.score);
+      return ranked[0].score >= threshold && ranked[0].score > 1.4 * (ranked[1]?.score ?? 0) ? ranked[0] : null;
     }
     for (const h of hits[name]) {
       const result = match(h);

@@ -75,15 +75,21 @@ class TestPC(unittest.TestCase):
                 return folder / "source.mp4", "練習"
 
             def run(args, folder, cancelled, timeout):
-                (folder / args[-1]).write_bytes(bytes(640 * 30))
+                if "motion.bin" in args:
+                    (folder / "motion.bin").write_bytes(bytes(640 * 30))
+                if args[-1].endswith("cameras.mjs"):
+                    return json.dumps({"shots": [{"start": 0, "previous": 0, "view": 0}], "posters": [12]})
+                (folder / args[-1].replace("%d", "0")).write_bytes(bytes(640 * 30))
 
             with patch.dict(sys.modules, {"imageio_ffmpeg": Mock()}), \
-                    patch.object(audio, "fetch_audio", get), patch.object(audio, "run", run):
+                    patch.object(audio, "node_path", return_value="node"), patch.object(audio, "fetch_audio", get), patch.object(audio, "run", run):
                 result = audio.prepare("abCD-123_45", 8, False, Mock(), threading.Event(), visual=True)
             with zipfile.ZipFile(io.BytesIO(result)) as archive:
                 self.assertIn("mix.mp3", archive.namelist())
                 self.assertEqual("motion.bin" in archive.namelist(), success)
-                self.assertEqual("kit.jpg" in archive.namelist(), success)
+                self.assertEqual("kit-0.jpg" in archive.namelist(), success)
+                self.assertEqual("cameras.json" in archive.namelist(), success)
+                self.assertNotIn("views.bin", archive.namelist())
                 self.assertNotIn("source.mp4", archive.namelist())
 
     def test_private_addresses_only(self):

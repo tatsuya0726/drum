@@ -41,7 +41,7 @@ async function decodeToMono(file, drums, guitar) {
   return { mono, mono44, guitarMono };
 }
 
-function analyzeInWorker({ mono, mono44, guitarMono }, onProgress, signal) {
+function analyzeInWorker({ mono, mono44, guitarMono, visual }, onProgress, signal) {
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL('../transcribe/worker.js', import.meta.url), { type: 'module' });
     signal.addEventListener('abort', () => {
@@ -64,7 +64,7 @@ function analyzeInWorker({ mono, mono44, guitarMono }, onProgress, signal) {
     const guitarUrl = new URL('models/basic-pitch/nmp.onnx', document.baseURI).href;
     const buffers = [mono.buffer, mono44.buffer];
     if (guitarMono) buffers.push(guitarMono.buffer);
-    w.postMessage({ mono, mono44, modelUrl, guitarUrl, guitarMono }, buffers);
+    w.postMessage({ mono, mono44, modelUrl, guitarUrl, guitarMono, visual }, buffers);
   });
 }
 
@@ -91,7 +91,13 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
 
   identifyTab();
   let video, pc, analysis, visualScan;
-  const kit = initKitView(recompute);
+  const kit = initKitView(recompute, bar => {
+    const i = st.phrases.findIndex(ph => ph.from <= bar && bar <= ph.to);
+    if (i >= 0) {
+      showPreview(i);
+      $('si-prev-label').scrollIntoView({ block: 'center' });
+    }
+  });
   $('kit-skip').onclick = () => visualScan?.abort();
   for (const name of Object.keys(TUNINGS)) $('si-tuning').add(new Option(name, name));
   const canShare = !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
@@ -278,7 +284,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
         entry.guitar = result.guitar;
       }
       if (split && !entry.drums) entry.splitFailed = true;
-      await saveAndAnalyze(entry, true, signal, useVideo ? { data: result.motion, kit: result.kit } : undefined);
+      await saveAndAnalyze(entry, true, signal, useVideo ? { data: result.motion, cameras: result.cameras, kits: result.kits } : undefined);
     } catch (err) {
       if (signal.aborted) return;
       $('si-progress').classList.add('hidden');
@@ -351,9 +357,9 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
         if (st.file !== file) return;
         const scan = visualScan = new AbortController();
         $('kit-skip').classList.remove('hidden');
-        setProgress(0, '映像の動きを調べています…');
+        setProgress(0, '画角の切り替わりと打面の動きを調べています…');
         try {
-          visual = await readMotion(file, p => setProgress(p * 0.35, '映像の動きを調べています…'), scan.signal);
+          visual = await readMotion(file, p => setProgress(p * 0.35, '画角の切り替わりと打面の動きを調べています…'), scan.signal);
         } catch {
           visual = null;
         } finally {
@@ -368,13 +374,13 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
       const begin = visual?.data ? 0.35 : 0.05;
       setProgress(begin, 'ドラムの音を探しています…');
       analysis = new AbortController();
-      const res = await analyzeInWorker(audio, (p, guitar) => {
+      const res = await analyzeInWorker({ ...audio, visual: !!visual?.data }, (p, guitar) => {
         if (st.file === file) setProgress(begin + p * (0.95 - begin), guitar ? 'ギターの音を探しています…' : 'ドラムの音を探しています…');
       }, analysis.signal);
       if (st.file !== file) return; // 途中で閉じられた
       st.feat = res.feat;
       st.act = res.act;
-      kit.load(visual, res.act);
+      kit.load(visual, res.act, res.toms);
       if (res.aiError) console.error('AI を使えませんでした:', res.aiError);
       st.auto = autoTempo(res);
       st.bpm = st.auto.bpm;

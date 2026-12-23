@@ -3,14 +3,14 @@ import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { zipSync, strToU8 } from 'fflate';
 
 const files = {};
-for (const name of ['README.txt', 'Start.bat', 'Watch.bat', 'CheckRequests.bat', 'start.py', 'audio.py', 'server.py', 'watch.py', 'transcribe.mjs', 'requirements.txt', 'drums.txt']) {
+for (const name of ['README.txt', 'Start.bat', 'Watch.bat', 'CheckRequests.bat', 'start.py', 'audio.py', 'server.py', 'watch.py', 'cameras.mjs', 'transcribe.mjs', 'requirements.txt', 'drums.txt']) {
   const content = readFileSync('pc/' + name);
   files[name] = name.endsWith('.bat') ? strToU8(content.toString().replace(/\r?\n/g, '\r\n')) : content;
 }
 files['package.json'] = strToU8('{"type":"module"}');
 files['ort.wasm.bundle.min.mjs'] = readFileSync('node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs');
 for (const module of ['drums', 'export/gp5', 'transcribe/core', 'transcribe/adtof', 'transcribe/guitar',
-  'transcribe/ai-score', 'transcribe/tempo', 'transcribe/inference', 'transcribe/score', 'transcribe/motion']) {
+  'transcribe/ai-score', 'transcribe/tempo', 'transcribe/inference', 'transcribe/score', 'transcribe/motion', 'transcribe/cameras', 'transcribe/tom-pitch']) {
   const name = 'src/' + module + '.js';
   files[name] = readFileSync(name);
 }

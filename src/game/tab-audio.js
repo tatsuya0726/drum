@@ -55,7 +55,9 @@ export async function recordTab(onReady, signal, mode = 'other', onMotion = null
     signal.addEventListener('abort', stop, { once: true });
     recorder.start();
     if (onMotion) {
-      try { sampler = sampleTab(video); } catch { /* 映像非対応なら録音だけ続ける */ }
+      try {
+        sampler = sampleTab(video, current ? document.getElementById('si-youtube-frame') : null);
+      } catch { /* 映像非対応なら録音だけ続ける */ }
     }
     const timer = setTimeout(stop, 895000);
     try {

@@ -18,7 +18,7 @@ function samples(name) {
 }
 const { title, split, motion: visual } = JSON.parse(readFileSync('input.json', 'utf8'));
 const result = await analyzeSong(ort, {
-  mono: samples('mix.raw'), mono44: samples('drums.raw'),
+  visual, mono: samples('mix.raw'), mono44: samples('drums.raw'),
   guitarMono: split ? samples('guitar.raw') : null,
   modelUrl: new Uint8Array(readFileSync(asset('models/adtof/adtof.onnx'))),
   guitarUrl: new Uint8Array(readFileSync(asset('models/basic-pitch/nmp.onnx'))),
@@ -26,8 +26,9 @@ const result = await analyzeSong(ort, {
 if (result.aiError || result.guitarError) throw new Error('採譜モデルを読み込めませんでした。');
 const map = autoTempo(result);
 const tuning = TUNINGS[suggestTuning(result.guitar)];
-const motion = visual && analyzeMotion(readFileSync('motion.bin'), result.act);
+const cameras = visual && JSON.parse(readFileSync('cameras.json', 'utf8'));
+const motion = visual && analyzeMotion(readFileSync('motion.bin'), result.act, cameras, result.toms);
 const { bars, guitar, stats } = makeBars({ ...result, motion, beats: map.beats, guitarEvents: result.guitar, tuning }, map);
-if (visual) writeFileSync('stats.json', JSON.stringify(stats));
+if (visual) writeFileSync('stats.json', JSON.stringify({ views: 0, changedBars: [], ...stats }));
 if (!bars.length) throw new Error('楽器の音を検出できませんでした。');
 writeFileSync('output.gp5', writeGp5({ title, bpm: barsBpm(bars), bars, guitar, tuning }), { flag: 'wx' });

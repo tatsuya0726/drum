@@ -494,8 +494,8 @@
             <form id="rq-form">
               <label for="rq-url">YouTube のリンク</label>
               <input id="rq-url" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" required />
-              <p class="note">映像解析には最新版の PC 版が必要です。外出先からは楽器の位置を自動で推定します。</p>
-              <label class="si-audio-option"><input type="checkbox" id="rq-visual" /> ドラム演奏の映像も解析する（固定カメラ向け）</label>
+              <p class="note">映像解析には最新版の PC 版が必要です。外出先からは画角ごとに楽器の位置を自動で推定します。</p>
+              <label class="si-audio-option"><input type="checkbox" id="rq-visual" /> ドラム演奏の映像も解析する（複数の画角に対応）</label>
               <button class="btn btn-accent" id="rq-share" type="submit">依頼を共有して Drive に保存</button>
               <button class="btn" id="rq-download" type="submit">依頼をダウンロード</button>
               <button class="link-btn" id="rq-new" type="button">新しい依頼を作る</button>
@@ -535,7 +535,7 @@
             <form id="si-link">
               <label for="si-url">YouTube のリンク</label>
               <input id="si-url" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" required />
-              <label class="si-audio-option"><input type="checkbox" id="si-visual" /> ドラム演奏の映像も解析する（固定カメラ向け）</label>
+              <label class="si-audio-option"><input type="checkbox" id="si-visual" /> ドラム演奏の映像も解析する（複数の画角に対応）</label>
               <label class="si-audio-option hidden" id="si-split-row"><input type="checkbox" id="si-split" checked /> ドラムとギターを分離して採譜（時間がかかります）</label>
               <label class="si-audio-option"><input type="checkbox" id="si-download" checked /> 音声ファイルも自動ダウンロード</label>
               <button class="btn btn-accent">音声を保存して自動採譜</button>
@@ -586,16 +586,23 @@
           <section class="hidden si-pc" id="kit-panel">
             <label class="si-audio-option"><input type="checkbox" id="kit-enabled" /> 映像で打音を補正</label>
             <p class="note" id="kit-status" role="status"></p>
+            <label class="hidden" id="kit-diff">補正した小節を確認
+              <select id="kit-bars"></select>
+            </label>
             <details id="kit-edit">
               <summary>叩く位置を確認・指定する</summary>
-              <p class="note">楽器を選び、画像の打面をタップ。青は自動推定、オレンジは手動です。画角が変わる曲は補正をオフにしてください。</p>
+              <label class="si-row" id="kit-camera-row">画角
+                <select id="kit-camera"></select>
+              </label>
+              <p class="note" id="kit-ranges"></p>
+              <p class="note">青は自動推定です。楽器を選んで打面をタップするとオレンジになり、同じ画角の全区間に反映します。</p>
               <div class="si-row">
                 <select id="kit-inst" aria-label="楽器"></select>
                 <button class="btn small" id="kit-clear">この位置を解除</button>
               </div>
               <div id="kit-map"><img id="kit-image" alt="演奏動画の見本。叩く位置をタップ" /></div>
               <button class="btn small" id="kit-play" disabled>打った位置を試聴で確認</button>
-              <p class="note">下で選んだ区間を再生し、音と動きが一致した位置が光ります。</p>
+              <p class="note">試聴中は画角に合わせて見本が切り替わり、音と動きが一致した位置が光ります。</p>
               <p class="note">BD キック · SD スネア · HH ハイハット · T タム · CY シンバル。各タムやライド、クラッシュを指定すると打音を振り分けます。</p>
               <label class="si-row">映像の遅れ
                 <select id="kit-offset">

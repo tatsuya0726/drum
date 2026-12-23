@@ -1,3 +1,4 @@
+import { tomPitches } from './tom-pitch.js';
 import { analyzeAudio, estimateTempo, trackBeats } from './core.js';
 import { guitarEvents } from './guitar.js';
 import { aiFeatures, runInChunks } from './adtof.js';
@@ -41,7 +42,7 @@ async function listenGuitar(ort, samples, modelUrl, progress) {
 }
 
 // ブラウザと PC の待受モードで同じモデル・判定を使う。
-export async function analyzeSong(ort, { mono, mono44, guitarMono, modelUrl, guitarUrl }, progress = () => {}) {
+export async function analyzeSong(ort, { mono, mono44, guitarMono, modelUrl, guitarUrl, visual }, progress = () => {}) {
   const step = p => progress(p * 0.55);
   const feat = analyzeAudio(mono, (p) => step(p * 0.3));
   const bpm = estimateTempo(feat.onset, feat.fps);
@@ -61,5 +62,6 @@ export async function analyzeSong(ort, { mono, mono44, guitarMono, modelUrl, gui
   } catch (err) {
     guitarError = err.message || String(err);
   }
-  return { feat, bpm, beats, act, aiError, guitar, guitarError };
+  const toms = visual && act ? tomPitches(mono44, act) : null;
+  return { feat, bpm, beats, act, aiError, guitar, guitarError, toms };
 }

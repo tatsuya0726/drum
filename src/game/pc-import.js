@@ -51,7 +51,13 @@ export async function fetchSong(src, split, signal, progress, visual = false) {
         const result = { title, mix: audio('mix.mp3') };
         if (visual) {
           result.motion = files['motion.bin'] ?? null;
-          if (files['kit.jpg']) result.kit = new Blob([files['kit.jpg']], { type: 'image/jpeg' });
+          if (files['cameras.json']) {
+            result.cameras = JSON.parse(strFromU8(files['cameras.json']));
+            result.kits = result.cameras.posters.map((_, i) => {
+              const image = files['kit-' + i + '.jpg'];
+              return image ? new Blob([image], { type: 'image/jpeg' }) : null;
+            });
+          }
         }
         if (files['drums.mp3']) {
           result.drums = audio('drums.mp3');
