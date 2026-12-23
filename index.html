@@ -488,6 +488,28 @@
         <div id="si-source" class="hidden">
           <p>ドラム譜と、曲の位置を追うためのギター TAB を作ります（.gp5）。</p>
           <p class="note">自分の動画や利用許可のある動画を使ってください。録音と譜面はこの端末のアプリ内に保存します。</p>
+          <details class="si-pc" id="rq-panel">
+            <summary>外出先から自宅 PC に採譜を依頼</summary>
+            <p class="note">自宅 PC は「5」で待受。利用許可のある15分以内の動画リンクを貼り、依頼ファイルを Google ドライブの「楽譜」に保存します。</p>
+            <form id="rq-form">
+              <label for="rq-url">YouTube のリンク</label>
+              <input id="rq-url" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" required />
+              <button class="btn btn-accent" id="rq-share" type="submit">依頼を共有して Drive に保存</button>
+              <button class="btn" id="rq-download" type="submit">依頼をダウンロード</button>
+              <button class="link-btn" id="rq-new" type="button">新しい依頼を作る</button>
+            </form>
+            <p class="note" id="rq-status" role="status"></p>
+            <p class="note">依頼は drum- で始まる .txt です。名前を変えず「楽譜」に入れてください。完成した .gp5 も同じ場所に届きます。スマホは閉じて構いません。</p>
+            <div class="si-row">
+              <a class="btn small hidden" id="rq-drive" target="_blank" rel="noopener noreferrer">「楽譜」を開く ↗</a>
+              <button class="btn small" id="rq-practice">楽譜で練習</button>
+            </div>
+            <details>
+              <summary>自宅 PC の準備</summary>
+              <p class="note">パソコン版 Google ドライブの同期をオンにします。下の PC 版を展開し、Windows は Start.bat、Mac は python3 start.py を起動。「5」を選び、非公開の「楽譜」を指定します。待受中は PC のスリープをオフにします。ポート開放は不要です。</p>
+              <a class="btn small" href="./drum-pc.zip" download>PC 版をダウンロード</a>
+            </details>
+          </details>
           <div class="si-row"><span class="note" data-folder-name></span><button class="btn small" data-choose-folder></button></div>
           <button class="btn btn-accent hidden" id="si-direct">YouTube を再生して録音開始</button>
           <details id="si-setup" class="si-pc">

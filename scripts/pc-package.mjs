@@ -3,8 +3,16 @@ import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { zipSync, strToU8 } from 'fflate';
 
 const files = {};
-for (const name of ['README.txt', 'Start.bat', 'start.py', 'audio.py', 'server.py', 'requirements.txt', 'drums.txt']) {
-  files[name] = readFileSync('pc/' + name);
+for (const name of ['README.txt', 'Start.bat', 'Watch.bat', 'CheckRequests.bat', 'start.py', 'audio.py', 'server.py', 'watch.py', 'transcribe.mjs', 'requirements.txt', 'drums.txt']) {
+  const content = readFileSync('pc/' + name);
+  files[name] = name.endsWith('.bat') ? strToU8(content.toString().replace(/\r?\n/g, '\r\n')) : content;
+}
+files['package.json'] = strToU8('{"type":"module"}');
+files['ort.wasm.bundle.min.mjs'] = readFileSync('node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs');
+for (const module of ['drums', 'export/gp5', 'transcribe/core', 'transcribe/adtof', 'transcribe/guitar',
+  'transcribe/ai-score', 'transcribe/tempo', 'transcribe/inference', 'transcribe/score']) {
+  const name = 'src/' + module + '.js';
+  files[name] = readFileSync(name);
 }
 function bundle(folder) {
   for (const child of readdirSync('dist/' + folder, { withFileTypes: true })) {

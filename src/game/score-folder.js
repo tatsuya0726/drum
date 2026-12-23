@@ -46,13 +46,14 @@ export function initScoreFolder(toast) {
   const $ = id => document.getElementById(id);
   const supported = typeof window.showDirectoryPicker === 'function';
   let folder = null, queue = Promise.resolve();
-  const hash = location.hash.match(/^#drive=([\w-]{10,100})$/);
-  let link = hash?.[1];
+  const hash = location.hash.match(/^#(drive|request)=([\w-]{10,100})$/);
+  const fromRequest = location.hash === '#request' || hash?.[1] === 'request';
+  let link = hash?.[2];
   try {
     if (link) localStorage.setItem(LINK, link);
     else link = localStorage.getItem(LINK);
   } catch { /* この画面だけで使う */ }
-  if (hash) history.replaceState(null, '', location.pathname + location.search);
+  if (hash) history.replaceState(null, '', location.pathname + location.search + (fromRequest ? '#request' : ''));
   if (link && /^[\w-]{10,100}$/.test(link)) {
     $('gp-drive').href = 'https://drive.google.com/drive/folders/' + link;
     $('gp-drive').classList.remove('hidden');
@@ -110,5 +111,5 @@ export function initScoreFolder(toast) {
     const name = await result;
     return '「' + dir.name + '」に ' + name + ' を保存しました。';
   }
-  return { save, fromLink: !!hash };
+  return { save, fromLink: hash?.[1] === 'drive', fromRequest };
 }

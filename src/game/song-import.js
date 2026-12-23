@@ -1,7 +1,8 @@
+import { initRemoteRequest } from './remote-request.js';
 import { scoreFileName } from './score-folder.js';
 import { renderGuitarTab } from './guitar-tab.js';
-import { guitarBars, suggestTuning, TUNINGS } from '../transcribe/guitar.js';
-import { resolveTempo, fixedBeats, tempoMap } from '../transcribe/tempo.js';
+import { suggestTuning, TUNINGS } from '../transcribe/guitar.js';
+import { fixedBeats } from '../transcribe/tempo.js';
 import { connectPC, fetchSong } from './pc-import.js';
 import { youtubeEmbed } from './youtube-link.js';
 import { audioName, download, initCaptures, newCapture } from './capture-library.js';
@@ -9,9 +10,9 @@ import { saveSong, attachScore } from './songs.js';
 import { embedPlayer } from './youtube-player.js';
 import { identifyTab, recordTab } from './tab-audio.js';
 // 曲のファイルからドラム譜を作る画面: 読み込み → 解析 (別スレッド) → テンポや小節の頭を確かめる → Guitar Pro 形式で保存
-import { FPS, SR, barsBpm, estimateTempo, trackBeats, transcribe } from '../transcribe/core.js';
-import { AI_SR, pickHits } from '../transcribe/adtof.js';
-import { scoreFromHits } from '../transcribe/ai-score.js';
+import { FPS, SR, barsBpm, estimateTempo, trackBeats } from '../transcribe/core.js';
+import { AI_SR } from '../transcribe/adtof.js';
+import { autoTempo, makeBars } from '../transcribe/score.js';
 import { writeGp5 } from '../export/gp5.js';
 
 const $ = (id) => document.getElementById(id);
@@ -79,17 +80,12 @@ export function splitPhrases(bars, len) {
   return out;
 }
 
-/** 前後の、ドラムもギターも鳴っていない小節を除く */
-export function trimBars(bars) {
-  const has = (b) => b.notes.length > 0 || b.guitar?.notes.length > 0;
-  const first = bars.findIndex(has);
-  return first < 0 ? [] : bars.slice(first, bars.findLastIndex(has) + 1);
-}
+export { trimBars } from '../transcribe/score.js';
 
 const PREVIEW_BARS = 4;
 
 export function initSongImport({ player, toast, renderScore, scoreFolder, practiceScore }) {
-  const st = { file: null, feat: null, act: null, bpm: 120, beats: [], shift: 0, sens: 0.5, result: null, phrases: [], view: 0, auditing: false };
+  const st = { file: null, feat: null, act: null, bpm: 120, beats: [], shift: 0, sens: 0.5, phrases: [], view: 0, auditing: false };
   const dlg = $('songimp');
 
   identifyTab();
@@ -187,6 +183,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
     open();
   };
   $('si-pick').onclick = () => $('song-input').click();
+  initRemoteRequest({ fromRequest: scoreFolder.fromRequest, close });
   const direct = location.hash === '#youtube-tab';
   if (direct || location.hash === '#youtube-help') {
     $('si-video').click();
@@ -355,10 +352,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
       st.feat = res.feat;
       st.act = res.act;
       if (res.aiError) console.error('AI を使えませんでした:', res.aiError);
-      const hits = res.act && pickHits(res.act);
-      const fast = hits && resolveTempo(hits, res.beats, res.feat);
-      const map = hits && tempoMap(hits, res.feat.onset.length / FPS, fast?.bpm ?? res.bpm);
-      st.auto = map || fast || { bpm: res.bpm, beats: res.beats };
+      st.auto = autoTempo(res);
       st.bpm = st.auto.bpm;
       st.beats = st.auto.beats;
       st.guitarEvents = res.guitar;
@@ -440,20 +434,8 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
     stopAudition();
     $('si-folder-status').textContent = '';
     const map = st.beats === st.auto.beats && st.auto.parts ? st.auto : null;
-    const guide = $('si-guitar-on').checked;
-    st.result = st.act
-      ? scoreFromHits(pickHits(st.act, st.sens), st.beats, st.feat, { shift: st.shift, anchor: map?.downbeat, includeEdges: guide })
-      : transcribe(st.feat, st.beats, { shift: st.shift, sensitivity: st.sens });
-    if (map) {
-      for (const bar of st.result.bars) bar.tempo = Math.round(240 / (bar.end - bar.start));
-    }
-    st.tuning = TUNINGS[$('si-tuning').value];
-    if (guide) {
-      const parts = guitarBars(st.result.bars, st.guitarEvents, st.tuning);
-      st.result.bars.forEach((bar, i) => { bar.guitar = parts[i]; });
-    }
-    st.bars = trimBars(st.result.bars);
-    st.guitar = guide ? st.bars.map(bar => bar.guitar) : null;
+    st.tuning = $('si-guitar-on').checked ? TUNINGS[$('si-tuning').value] : null;
+    ({ bars: st.bars, guitar: st.guitar } = makeBars(st, map));
     st.phrases = splitPhrases(st.bars, PREVIEW_BARS);
     const bpm = barsBpm(st.bars);
     $('si-exact').value = Math.round(bpm);

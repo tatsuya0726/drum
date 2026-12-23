@@ -18,6 +18,7 @@ def main():
     pip = [str(python), "-m", "pip", "install", "--disable-pip-version-check"]
     print("1  この PC で使う\n2  自宅 Wi-Fi のスマホでも使う（通信は暗号化されません）")
     print("3  ドラムとギターの分離を追加する（任意・数 GB）\n4  音声取得ツールを更新する")
+    print("5  外出先から採譜（Google ドライブの依頼を待つ）")
     choice = input("番号を入力（Enter だけなら 1）: ").strip()
     marker = env / "ready"
     if not marker.exists() or choice == "4":
@@ -28,7 +29,10 @@ def main():
             subprocess.run([*pip, "--index-url", "https://download.pytorch.org/whl/cpu",
                             "torch==2.8.0", "torchaudio==2.8.0"], check=True)
         subprocess.run([*pip, "-r", "drums.txt"], check=True)
-        choice = input("分離を追加しました。起動する番号（1 または 2）: ").strip()
+        choice = input("分離を追加しました。起動する番号（1・2・5）: ").strip()
+    if choice == "5":
+        subprocess.run([str(python), "-X", "utf8", "watch.py"], check=True)
+        return
     subprocess.run([str(python), "server.py", *(["--wifi"] if choice == "2" else [])], check=True)
 
 

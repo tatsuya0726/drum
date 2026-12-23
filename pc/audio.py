@@ -48,9 +48,13 @@ def run(args, folder, cancelled, timeout):
                 process.wait()
 
 
-def fetch_audio(video, folder, cancelled):
+def node_path():
     from nodejs_wheel.executable import ROOT_DIR
-    node = Path(ROOT_DIR) / ("node.exe" if os.name == "nt" else "bin/node")
+    return Path(ROOT_DIR) / ("node.exe" if os.name == "nt" else "bin/node")
+
+
+def fetch_audio(video, folder, cancelled):
+    node = node_path()
     args = [
         sys.executable, "-m", "yt_dlp", "--ignore-config", "--no-playlist", "--no-cache-dir",
         "--match-filters", "duration <= 900 & !is_live", "--max-filesize", "64M",

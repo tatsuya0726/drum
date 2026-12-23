@@ -91,3 +91,7 @@ npm run build
 ### 保存先とスマホでの楽譜練習
 - `src/game/score-folder.js` が対応 PC の保存先ハンドルを IndexedDB に記憶。PC 版 Google ドライブの同期フォルダを本人が選択する。Drive API へのアップロードではない。URL のフラグメント `#drive=フォルダID` は「楽譜で練習」にフォルダを開くリンクを出すためだけに使い、公開コードには個人の ID を含めない。
 - `src/game/read-gp5.js` は `src/export/gp5.js` が出力する 4/4 の GP5.10 専用。変更時は読み書きの往復テストも行う。`practice-score.js` は同一テンポの最大4小節を1つの練習データにする。ID が gp5- の譜面は教本とは分け、同名の教本の再取り込みや削除に巻き込まない。
+
+### 外出先からの採譜
+- PC 版「5」はサーバーを起動せず、pc/watch.py が本人の選んだ非公開の同期フォルダ直下だけを確認する。src/game/remote-request.js が作る drum- と16桁の16進数で始まる .txt に限定。動画 ID と開始秒だけを検証して audio.prepare に渡し、外部指定のコマンド・パス・URL は使わない。「採譜状況」の同じ受付番号のファイルを排他的に作成して重複を防ぐ。
+- pc/transcribe.mjs は ZIP に同梱した JS とブラウザ版と同じ WASM / ONNX を使う。モデルの推論は src/transcribe/inference.js、譜面生成は score.js を共用。モジュールの追加時は scripts/pc-package.mjs の同梱一覧も確認。設定先は PC ホームの .drum-level-up/watch-folder.txt。設定・依頼・曲・譜面は公開しない。
