@@ -29,9 +29,9 @@ class Job:
         self.thread = threading.Thread(target=self.work, args=params, daemon=True)
         self.thread.start()
 
-    def work(self, *params):
+    def work(self, video, start, split, visual):
         try:
-            self.data = prepare(*params, self.update, self.cancelled)
+            self.data = prepare(video, start, split, self.update, self.cancelled, visual=visual)
             if self.cancelled.is_set():
                 self.expire()
         except ImportErrorMessage as exc:

@@ -30,6 +30,13 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(next(self.folder.glob("*.gp5")).read_bytes(), b"score")
         self.assertTrue(self.path.exists())
 
+    def test_visual_flag(self):
+        self.assertEqual(watch.request(self.path), ("abCD-123_45", 15, False))
+        self.path.write_text(self.link + "&visual=1")
+        self.assertEqual(watch.request(self.path), ("abCD-123_45", 15, True))
+        self.path.write_text(self.link + "&visual=1&extra=2")
+        self.assertIsNone(watch.request(self.path))
+
     def test_skip_unrelated_invalid_or_partial(self):
         (self.folder / "notes.txt").write_text(self.link)
         nested = self.folder / "other"

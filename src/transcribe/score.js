@@ -1,3 +1,4 @@
+import { visualHits } from './motion.js';
 import { FPS, transcribe } from './core.js';
 import { pickHits } from './adtof.js';
 import { scoreFromHits } from './ai-score.js';
@@ -18,10 +19,11 @@ export function autoTempo(res) {
   return map || fast || { bpm: res.bpm, beats: res.beats };
 }
 
-export function makeBars({ feat, act, beats, shift = 0, sens = 0.5, guitarEvents, tuning }, map) {
+export function makeBars({ feat, act, beats, shift = 0, sens = 0.5, guitarEvents, tuning, motion, points, offsetMs }, map) {
   const guide = !!tuning && !!guitarEvents?.length;
+  const visual = act && visualHits(act, sens, motion, points, offsetMs);
   const { bars } = act
-    ? scoreFromHits(pickHits(act, sens), beats, feat, { shift, anchor: map?.downbeat, includeEdges: guide })
+    ? scoreFromHits(visual.hits, beats, feat, { shift, anchor: map?.downbeat, includeEdges: guide })
     : transcribe(feat, beats, { shift, sensitivity: sens });
   if (map?.parts) {
     for (const bar of bars) bar.tempo = Math.round(240 / (bar.end - bar.start));
@@ -31,5 +33,5 @@ export function makeBars({ feat, act, beats, shift = 0, sens = 0.5, guitarEvents
     bars.forEach((bar, i) => { bar.guitar = parts[i]; });
   }
   const trimmed = trimBars(bars);
-  return { bars: trimmed, guitar: guide ? trimmed.map(bar => bar.guitar) : null };
+  return { bars: trimmed, stats: visual?.stats, matches: visual?.matches, guitar: guide ? trimmed.map(bar => bar.guitar) : null };
 }

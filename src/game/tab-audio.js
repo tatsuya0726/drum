@@ -1,3 +1,4 @@
+import { sampleTab } from './video-motion.js';
 import { youtubeAudio } from './youtube.js';
 
 // 対応する Chrome では、別のタブを誤って選んだときに録音前に止める。
@@ -14,7 +15,7 @@ export function identifyTab() {
 }
 
 // 共有の映像は録画せず、タブの音声だけを端末内に保持する。
-export async function recordTab(onReady, signal, mode = 'other') {
+export async function recordTab(onReady, signal, mode = 'other', onMotion = null) {
   const current = mode === 'current';
   const source = mode === 'extension' ? await youtubeAudio(signal) : null;
   const stream = source?.stream ?? await navigator.mediaDevices.getDisplayMedia({
@@ -38,7 +39,9 @@ export async function recordTab(onReady, signal, mode = 'other') {
     const stop = () => {
       if (recorder.state !== 'inactive') recorder.stop();
     };
+    let sampler;
     const pause = paused => {
+      sampler?.pause(paused);
       if (paused && recorder.state === 'recording') recorder.pause();
       if (!paused && recorder.state === 'paused') recorder.resume();
     };
@@ -51,6 +54,9 @@ export async function recordTab(onReady, signal, mode = 'other') {
     audio.onended = stop;
     signal.addEventListener('abort', stop, { once: true });
     recorder.start();
+    if (onMotion) {
+      try { sampler = sampleTab(video); } catch { /* 映像非対応なら録音だけ続ける */ }
+    }
     const timer = setTimeout(stop, 895000);
     try {
       onReady({ stop, pause });
@@ -60,6 +66,9 @@ export async function recordTab(onReady, signal, mode = 'other') {
       await done;
     } finally {
       clearTimeout(timer);
+      if (sampler) {
+        try { onMotion(await sampler.stop()); } catch { onMotion(null); }
+      }
       signal.removeEventListener('abort', stop);
     }
     if (!signal.aborted) return new File(chunks, source?.title || 'YouTube', { type: recorder.mimeType });

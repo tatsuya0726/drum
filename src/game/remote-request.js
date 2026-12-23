@@ -1,14 +1,14 @@
 import { youtubeEmbed } from './youtube-link.js';
 import { download } from './capture-library.js';
 
-// PC には動画 ID と開始秒だけを伝える。元の共有リンクの追跡用パラメータは含めない。
-export function requestUrl(value) {
+// PC には動画 ID・開始秒・映像解析の有無だけを伝える。元の共有リンクの追跡用パラメータは含めない。
+export function requestUrl(value, visual = false) {
   const src = youtubeEmbed(value);
   if (!src) throw new Error('YouTube の動画リンクを確認してください。');
   const url = new URL(src);
   const start = Number(url.searchParams.get('start'));
   if (start >= 900) throw new Error('開始位置は15分より前にしてください。');
-  return 'https://www.youtube.com/watch?v=' + url.pathname.split('/').pop() + '&t=' + start;
+  return 'https://www.youtube.com/watch?v=' + url.pathname.split('/').pop() + '&t=' + start + (visual ? '&visual=1' : '');
 }
 
 export function initRemoteRequest({ fromRequest, close }) {
@@ -27,6 +27,7 @@ export function initRemoteRequest({ fromRequest, close }) {
     ticket = null;
     status.textContent = '';
   };
+  $('rq-visual').onchange = field.oninput;
   $('rq-new').onclick = () => {
     field.value = '';
     field.oninput();
@@ -35,7 +36,7 @@ export function initRemoteRequest({ fromRequest, close }) {
   $('rq-form').onsubmit = async event => {
     event.preventDefault();
     try {
-      const url = requestUrl(field.value);
+      const url = requestUrl(field.value, $('rq-visual').checked);
       if (!ticket || ticket.url !== url) {
         const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), n => n.toString(16).padStart(2, '0')).join('');
         const file = new File([url + '\n'], 'drum-' + id + '.txt', { type: 'text/plain' });

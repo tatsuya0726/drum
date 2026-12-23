@@ -15,7 +15,7 @@ import audio
 ROOT = Path(__file__).resolve().parent
 CONFIG = Path.home() / ".drum-level-up" / "watch-folder.txt"
 TICKET = re.compile(r"drum-([0-9a-f]{16})\.txt")
-LINK = re.compile(r"https://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{11})&t=([0-9]{1,3})")
+LINK = re.compile(r"https://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{11})&t=([0-9]{1,3})(&visual=1)?")
 
 
 def request(path):
@@ -32,20 +32,25 @@ def request(path):
         return None
     if not match or int(match[2]) >= 900:
         return None
-    return match[1], int(match[2])
+    return match[1], int(match[2]), bool(match[3])
 
 
-def transcribe(video, start, progress):
+def transcribe(video, start, visual, progress):
     import imageio_ffmpeg
     stop = threading.Event()
     separate = importlib.util.find_spec("demucs") is not None
-    data = audio.prepare(video, start, separate, progress, stop)
+    data = audio.prepare(video, start, separate, progress, stop, visual=visual)
     with tempfile.TemporaryDirectory(prefix="drum-score-") as tmp:
         work = Path(tmp)
         progress("ドラムとギターを採譜しています…")
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             title = json.loads(archive.read("meta.json"))["title"]
             split = "guitar.mp3" in archive.namelist()
+            motion = "motion.bin" in archive.namelist()
+            if motion:
+                (work / "motion.bin").write_bytes(archive.read("motion.bin"))
+            elif visual:
+                progress("映像の取得・解析ができなかったため音声だけで採譜しました。")
             inputs = [("mix", "mix", 22050), ("drums", "drums" if split else "mix", 44100)]
             if split:
                 inputs.append(("guitar", "guitar", 22050))
@@ -56,11 +61,14 @@ def transcribe(video, start, progress):
                 audio.run([imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-loglevel", "error",
                            "-protocol_whitelist", "file,pipe", "-i", file, "-vn", "-ac", "1",
                            "-ar", str(rate), "-f", "f32le", target + ".raw"], work, stop, 180)
-        (work / "input.json").write_text(json.dumps({"title": title, "split": split}), encoding="utf-8")
+        (work / "input.json").write_text(json.dumps({"title": title, "split": split, "motion": motion}), encoding="utf-8")
         try:
             audio.run([str(audio.node_path()), str(ROOT / "transcribe.mjs")], work, stop, 2400)
         except audio.ImportErrorMessage as exc:
             raise audio.ImportErrorMessage("採譜できませんでした。曲の長さや楽器の音を確認してください。") from exc
+        if motion:
+            stats = json.loads((work / "stats.json").read_text(encoding="utf-8"))
+            progress(f"映像と一致した打音 {stats['confirmed']} 件、補った候補 {stats['added']} 件")
         return title, (work / "output.gp5").read_bytes(), split
 
 

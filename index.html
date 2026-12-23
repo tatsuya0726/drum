@@ -494,6 +494,8 @@
             <form id="rq-form">
               <label for="rq-url">YouTube のリンク</label>
               <input id="rq-url" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" required />
+              <p class="note">映像解析には最新版の PC 版が必要です。外出先からは楽器の位置を自動で推定します。</p>
+              <label class="si-audio-option"><input type="checkbox" id="rq-visual" /> ドラム演奏の映像も解析する（固定カメラ向け）</label>
               <button class="btn btn-accent" id="rq-share" type="submit">依頼を共有して Drive に保存</button>
               <button class="btn" id="rq-download" type="submit">依頼をダウンロード</button>
               <button class="link-btn" id="rq-new" type="button">新しい依頼を作る</button>
@@ -533,6 +535,7 @@
             <form id="si-link">
               <label for="si-url">YouTube のリンク</label>
               <input id="si-url" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" required />
+              <label class="si-audio-option"><input type="checkbox" id="si-visual" /> ドラム演奏の映像も解析する（固定カメラ向け）</label>
               <label class="si-audio-option hidden" id="si-split-row"><input type="checkbox" id="si-split" checked /> ドラムとギターを分離して採譜（時間がかかります）</label>
               <label class="si-audio-option"><input type="checkbox" id="si-download" checked /> 音声ファイルも自動ダウンロード</label>
               <button class="btn btn-accent">音声を保存して自動採譜</button>
@@ -546,7 +549,7 @@
           </div>
           <p class="note hidden" id="si-unsupported">このブラウザではタブの音声を共有できません。上の PC 版と接続するか、端末の動画を選んでください。</p>
           <p><button class="btn" id="si-pick">端末の動画を選ぶ</button></p>
-          <p class="note">MP4・MOV など、15分以内。</p>
+          <p class="note">MP4・MOV など、15分以内。動画ファイルでは映像と打音を照合します。結果画面から楽器の位置を指定できます。</p>
           <p class="note" id="si-warning" role="alert"></p>
           <div class="hidden" id="si-library"></div>
         </div>
@@ -568,6 +571,7 @@
           <button class="btn small hidden" id="si-drums">ドラムを保存</button>
         </div>
         <div class="si-progress" id="si-progress"><div class="si-bar"><i id="si-bar"></i></div><span id="si-status"></span></div>
+        <button class="btn small hidden" id="kit-skip">映像解析を省いて音声だけで続ける</button>
         <div class="hidden" id="si-result">
           <p class="si-summary" id="si-summary"></p>
           <div class="si-row"><span>テンポ</span><b id="si-bpm"></b><span class="si-btns"><button class="btn small" id="si-half">半分にする</button><button class="btn small" id="si-double">倍にする</button></span></div>
@@ -579,6 +583,30 @@
           </form>
           <div class="si-row"><span>小節の頭</span><span class="si-btns"><button class="btn small" id="si-shift-l">◀ 1拍前へ</button><button class="btn small" id="si-shift-r">1拍後ろへ ▶</button></span></div>
           <div class="si-row"><span>感度</span><input type="range" id="si-sens" min="0" max="1" step="0.05" value="0.5" aria-label="感度" /></div>
+          <section class="hidden si-pc" id="kit-panel">
+            <label class="si-audio-option"><input type="checkbox" id="kit-enabled" /> 映像で打音を補正</label>
+            <p class="note" id="kit-status" role="status"></p>
+            <details id="kit-edit">
+              <summary>叩く位置を確認・指定する</summary>
+              <p class="note">楽器を選び、画像の打面をタップ。青は自動推定、オレンジは手動です。画角が変わる曲は補正をオフにしてください。</p>
+              <div class="si-row">
+                <select id="kit-inst" aria-label="楽器"></select>
+                <button class="btn small" id="kit-clear">この位置を解除</button>
+              </div>
+              <div id="kit-map"><img id="kit-image" alt="演奏動画の見本。叩く位置をタップ" /></div>
+              <button class="btn small" id="kit-play" disabled>打った位置を試聴で確認</button>
+              <p class="note">下で選んだ区間を再生し、音と動きが一致した位置が光ります。</p>
+              <p class="note">BD キック · SD スネア · HH ハイハット · T タム · CY シンバル。各タムやライド、クラッシュを指定すると打音を振り分けます。</p>
+              <label class="si-row">映像の遅れ
+                <select id="kit-offset">
+                  <option value="-100">−100 ms</option><option value="-67">−67 ms</option><option value="-33">−33 ms</option>
+                  <option value="0" selected>なし</option>
+                  <option value="33">+33 ms</option><option value="67">+67 ms</option><option value="100">+100 ms</option>
+                </select>
+              </label>
+              <p class="note">変更後は下のボタンから譜面を保存してください。</p>
+            </details>
+          </section>
           <div class="si-row" id="si-guitar-controls">
             <label><input type="checkbox" id="si-guitar-on" checked /> ギター TAB を含める</label>
             <select id="si-tuning" aria-label="ギターのチューニング"></select>

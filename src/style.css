@@ -3008,3 +3008,19 @@ body.modal-open {
 #si-source:has(#rq-panel[open]) > :not(#rq-panel) { display: none; }
 #rq-panel[open] { margin: 0; }
 #rq-panel a.btn { color: inherit; text-decoration: none; }
+
+#kit-panel { margin: 0; }
+#kit-panel .note { line-height: 1.6; margin: 8px 0; }
+#kit-panel select { max-width: 100%; font-size: 16px; padding: 6px; border-radius: 8px; }
+#kit-map { position: relative; width: fit-content; max-width: 100%; margin: 12px auto; cursor: crosshair; overflow: hidden; border-radius: 9px; }
+#kit-image { display: block; max-width: 100%; max-height: 50vh; margin: 0; pointer-events: none; }
+#kit-map span {
+  position: absolute; transform: translate(-50%, -50%); padding: 5px; color: white;
+  background: #1852aa; box-shadow: 0 1px 5px #0007; border-radius: 50%; border: 2px solid white;
+  font-size: 11px; font-weight: 700; line-height: 16px; pointer-events: none;
+}
+#kit-map .assigned { background: #b83d0a; }
+#kit-map .struck {
+  background: #ffea79; color: #241c00; box-shadow: 0 0 0 6px #ffe45d77;
+  z-index: 1; transform: translate(-50%, -50%) scale(1.2);
+}

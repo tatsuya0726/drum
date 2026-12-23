@@ -40,10 +40,10 @@ export function scoreFromHits(hits, beats, feat, { shift = 0, anchor, allow32 = 
   };
   for (const h of hits.kick) add(h.time, 'kick');
   for (const h of hits.snare) add(h.time, 'snare');
-  for (const h of hits.tom) add(h.time, 'tom2');
+  for (const h of hits.tom) add(h.time, h.inst ?? 'tom2');
   for (const h of hits.hat) add(h.time, 'hhc');
   const beatLen = (beats[n - 1] - beats[0]) / (n - 1);
-  hits.cymbal.forEach((h, i) => add(h.time, cymbalKind(hits.cymbal, i, beatLen)));
+  hits.cymbal.forEach((h, i) => add(h.time, h.inst ?? cymbalKind(hits.cymbal, i, beatLen)));
 
   // 小節の頭: 1・3拍目のバスドラム、2・4拍目のスネア、クラッシュ、和音の変わり目から決める
   const on = Array.from({ length: n }, () => new Set());

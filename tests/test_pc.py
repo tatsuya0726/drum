@@ -16,9 +16,10 @@ import server
 class TestPC(unittest.TestCase):
     def test_only_video_ids(self):
         valid = {"id": "abCD-123_45", "start": 12, "split": True}
-        self.assertEqual(audio.validate(valid), ("abCD-123_45", 12, True))
+        self.assertEqual(audio.validate(valid), ("abCD-123_45", 12, True, False))
+        self.assertEqual(audio.validate({**valid, "visual": True}), ("abCD-123_45", 12, True, True))
         for invalid in [{"id": "https://example.org/"}, {"id": "a/bcdefghij"},
-                        {"start": 900}, {"start": -1}, {"split": "true"}]:
+                        {"start": 900}, {"start": -1}, {"split": "true"}, {"visual": "true"}]:
             with self.assertRaises(ValueError):
                 audio.validate({**valid, **invalid})
 
@@ -65,6 +66,25 @@ class TestPC(unittest.TestCase):
                 self.assertEqual("guitar.mp3" in archive.namelist(), success)
                 self.assertEqual("backing.mp3" in archive.namelist(), success)
             self.assertTrue(all(not p.exists() for p in outputs))
+
+    def test_visual_and_audio_fallback(self):
+        for success in (True, False):
+            def get(video, folder, cancelled, *, picture=False):
+                if picture and not success:
+                    raise audio.ImportErrorMessage("映像なし")
+                return folder / "source.mp4", "練習"
+
+            def run(args, folder, cancelled, timeout):
+                (folder / args[-1]).write_bytes(bytes(640 * 30))
+
+            with patch.dict(sys.modules, {"imageio_ffmpeg": Mock()}), \
+                    patch.object(audio, "fetch_audio", get), patch.object(audio, "run", run):
+                result = audio.prepare("abCD-123_45", 8, False, Mock(), threading.Event(), visual=True)
+            with zipfile.ZipFile(io.BytesIO(result)) as archive:
+                self.assertIn("mix.mp3", archive.namelist())
+                self.assertEqual("motion.bin" in archive.namelist(), success)
+                self.assertEqual("kit.jpg" in archive.namelist(), success)
+                self.assertNotIn("source.mp4", archive.namelist())
 
     def test_private_addresses_only(self):
         with patch.object(server.socket, "socket") as sock:

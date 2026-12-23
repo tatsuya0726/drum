@@ -10,7 +10,7 @@ for (const name of ['README.txt', 'Start.bat', 'Watch.bat', 'CheckRequests.bat',
 files['package.json'] = strToU8('{"type":"module"}');
 files['ort.wasm.bundle.min.mjs'] = readFileSync('node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs');
 for (const module of ['drums', 'export/gp5', 'transcribe/core', 'transcribe/adtof', 'transcribe/guitar',
-  'transcribe/ai-score', 'transcribe/tempo', 'transcribe/inference', 'transcribe/score']) {
+  'transcribe/ai-score', 'transcribe/tempo', 'transcribe/inference', 'transcribe/score', 'transcribe/motion']) {
   const name = 'src/' + module + '.js';
   files[name] = readFileSync(name);
 }

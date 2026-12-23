@@ -1,3 +1,4 @@
+import { initKitView } from './kit-view.js';
 import { initRemoteRequest } from './remote-request.js';
 import { scoreFileName } from './score-folder.js';
 import { renderGuitarTab } from './guitar-tab.js';
@@ -89,7 +90,9 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
   const dlg = $('songimp');
 
   identifyTab();
-  let video, pc, analysis;
+  let video, pc, analysis, visualScan;
+  const kit = initKitView(recompute);
+  $('kit-skip').onclick = () => visualScan?.abort();
   for (const name of Object.keys(TUNINGS)) $('si-tuning').add(new Option(name, name));
   const canShare = !!(navigator.mediaDevices?.getDisplayMedia && window.MediaRecorder);
   function showModes() {
@@ -156,6 +159,9 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
   function close() {
     capture?.abort();
     analysis?.abort();
+    visualScan?.abort();
+    kit.reset();
+    $('kit-skip').classList.add('hidden');
     clearVideo();
     $('si-stop').classList.add('hidden');
     $('si-source').classList.add('hidden');
@@ -208,6 +214,8 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
       if (!signal.aborted) $('si-file').textContent = text;
     };
     try {
+      const captureMotion = mode !== 'extension' && $('si-visual').checked;
+      let visual = captureMotion ? null : undefined;
       const file = await recordTab(({ stop, pause, manual }) => {
         $('si-stop').onclick = stop;
         $('si-stop').classList.remove('hidden');
@@ -218,7 +226,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
             ? '録音中です。曲が終わったら上のボタンを押してください。約15分で自動停止します。'
             : '録音中… YouTube を再生してください。約15分で自動停止します。');
         }
-      }, signal, mode);
+      }, signal, mode, captureMotion ? data => { visual = data; } : null);
       if (!file || signal.aborted) return;
       if (playbackError || !file.size) {
         clearVideo();
@@ -233,7 +241,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
       clearVideo();
       $('si-direct').classList.add('hidden');
       $('si-stop').classList.add('hidden');
-      await saveAndAnalyze(entry, current, signal);
+      await saveAndAnalyze(entry, current, signal, visual);
     } catch (err) {
       if (signal.aborted) return;
       if (current && !$('si-stop').classList.contains('hidden')) {
@@ -260,7 +268,8 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
     setProgress(0, 'PC に接続しています…');
     dlg.scrollTop = 0;
     try {
-      const result = await fetchSong(src, split, signal, text => setProgress(0, text));
+      const useVideo = $('si-visual').checked;
+      const result = await fetchSong(src, split, signal, text => setProgress(0, text), useVideo);
       if (signal.aborted) return;
       const entry = newCapture(result.mix, result.title);
       if (result.drums) {
@@ -269,7 +278,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
         entry.guitar = result.guitar;
       }
       if (split && !entry.drums) entry.splitFailed = true;
-      await saveAndAnalyze(entry, true, signal);
+      await saveAndAnalyze(entry, true, signal, useVideo ? { data: result.motion, kit: result.kit } : undefined);
     } catch (err) {
       if (signal.aborted) return;
       $('si-progress').classList.add('hidden');
@@ -279,7 +288,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
     }
   }
 
-  async function saveAndAnalyze(entry, autoDownload, signal) {
+  async function saveAndAnalyze(entry, autoDownload, signal, visual) {
     $('si-file').textContent = '音声を端末に保存しています…';
     try {
       await saveSong(entry);
@@ -294,7 +303,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
         toast('音声は「音声を保存」から取り出してください', 4000);
       }
     }
-    await importSong(entry.blob, entry);
+    await importSong(entry.blob, entry, visual);
   }
 
   $('song-input').addEventListener('change', (e) => {
@@ -311,7 +320,8 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
     if (entry) download(entry.blob, audioName(entry.title, entry.blob.type));
   };
 
-  async function importSong(file, entry = null) {
+  async function importSong(file, entry = null, visual) {
+    kit.reset();
     st.entry = entry;
     $('si-folder-status').textContent = '';
     $('si-drums').classList.toggle('hidden', !entry?.drums);
@@ -336,21 +346,35 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
     try {
       if (!entry && !file.type.startsWith('audio/') && (/^video\//.test(file.type) || /\.(mp4|mov|webm|m4v)$/i.test(file.name))) {
         setProgress(0, '動画から音声を取り出しています…');
-        const { extractAudio } = await import('./video-audio.js');
+        const { extractAudio, readMotion } = await import('./video-audio.js');
         const sound = await extractAudio(file);
         if (st.file !== file) return;
+        const scan = visualScan = new AbortController();
+        $('kit-skip').classList.remove('hidden');
+        setProgress(0, '映像の動きを調べています…');
+        try {
+          visual = await readMotion(file, p => setProgress(p * 0.35, '映像の動きを調べています…'), scan.signal);
+        } catch {
+          visual = null;
+        } finally {
+          if (scan === visualScan) $('kit-skip').classList.add('hidden');
+        }
+        if (st.file !== file) return;
+        if (scan.signal.aborted) visual = undefined;
         st.file = file = sound;
       }
       const audio = await decodeToMono(file, entry?.drums, entry?.guitar);
       if (st.file !== file) return;
-      setProgress(0.05, 'ドラムの音を探しています…');
+      const begin = visual?.data ? 0.35 : 0.05;
+      setProgress(begin, 'ドラムの音を探しています…');
       analysis = new AbortController();
       const res = await analyzeInWorker(audio, (p, guitar) => {
-        if (st.file === file) setProgress(0.05 + p * 0.9, guitar ? 'ギターの音を探しています…' : 'ドラムの音を探しています…');
+        if (st.file === file) setProgress(begin + p * (0.95 - begin), guitar ? 'ギターの音を探しています…' : 'ドラムの音を探しています…');
       }, analysis.signal);
       if (st.file !== file) return; // 途中で閉じられた
       st.feat = res.feat;
       st.act = res.act;
+      kit.load(visual, res.act);
       if (res.aiError) console.error('AI を使えませんでした:', res.aiError);
       st.auto = autoTempo(res);
       st.bpm = st.auto.bpm;
@@ -435,7 +459,10 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
     $('si-folder-status').textContent = '';
     const map = st.beats === st.auto.beats && st.auto.parts ? st.auto : null;
     st.tuning = $('si-guitar-on').checked ? TUNINGS[$('si-tuning').value] : null;
-    ({ bars: st.bars, guitar: st.guitar } = makeBars(st, map));
+    const score = makeBars({ ...st, ...kit.settings() }, map);
+    st.bars = score.bars;
+    st.guitar = score.guitar;
+    kit.update(score.stats, score.matches);
     st.phrases = splitPhrases(st.bars, PREVIEW_BARS);
     const bpm = barsBpm(st.bars);
     $('si-exact').value = Math.round(bpm);
@@ -484,6 +511,8 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
     if (player.playing) player.stop();
     if (audition.frame) cancelAnimationFrame(audition.frame);
     $('si-guitar').querySelector('.playing')?.classList.remove('playing');
+    kit.highlight(null);
+    $('kit-play').textContent = '打った位置を試聴で確認';
     audition.button.textContent = audition.label;
     audition = null;
   }
@@ -497,6 +526,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
     const current = { button, label: button.textContent };
     audition = current;
     button.textContent = '止める';
+    if (!repeat) $('kit-play').textContent = '止める';
     try {
       player.ensureContext();
       player.resume();
@@ -547,6 +577,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
         if (audition !== current) return;
         const elapsed = Math.max(0, ctx.currentTime - origin);
         const now = start + (repeat ? elapsed % (end - start) : elapsed);
+        kit.highlight(now);
         const blocks = $('si-guitar').children;
         for (let i = 0; i < blocks.length; i++) {
           const bar = ph.bars[i];
@@ -554,7 +585,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
         }
         current.frame = requestAnimationFrame(highlight);
       }
-      if (st.guitar) highlight();
+      if (st.guitar || !$('kit-play').disabled) highlight();
     } catch {
       if (audition === current) {
         stopAudition();
@@ -562,7 +593,7 @@ export function initSongImport({ player, toast, renderScore, scoreFolder, practi
       }
     }
   }
-  $('si-play').onclick = () => auditionPart(false);
+  $('kit-play').onclick = $('si-play').onclick = () => auditionPart(false);
   $('si-repeat').onclick = () => auditionPart(true);
 
   function makeScore(name) {

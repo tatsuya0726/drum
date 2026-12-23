@@ -28,12 +28,12 @@ export async function connectPC() {
   return info;
 }
 
-export async function fetchSong(src, split, signal, progress) {
+export async function fetchSong(src, split, signal, progress, visual = false) {
   const url = new URL(src);
   const id = url.pathname.split('/').pop();
   const start = Number(url.searchParams.get('start'));
   if (start >= 900) throw new Error('開始位置は15分より前にしてください。');
-  const started = await (await request('start', { id, start, split })).json();
+  const started = await (await request('start', { id, start, split, visual })).json();
   if (started.error) throw new Error(started.error);
   const job = started.job;
   const cancel = () => request('cancel', { job }).catch(() => {});
@@ -49,6 +49,10 @@ export async function fetchSong(src, split, signal, progress) {
         const { title } = JSON.parse(strFromU8(files['meta.json']));
         const audio = name => new File([files[name]], name, { type: 'audio/mpeg' });
         const result = { title, mix: audio('mix.mp3') };
+        if (visual) {
+          result.motion = files['motion.bin'] ?? null;
+          if (files['kit.jpg']) result.kit = new Blob([files['kit.jpg']], { type: 'image/jpeg' });
+        }
         if (files['drums.mp3']) {
           result.drums = audio('drums.mp3');
           if (files['guitar.mp3']) result.guitar = audio('guitar.mp3');
