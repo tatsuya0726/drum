@@ -100,3 +100,13 @@ npm run build
 - 手元の動画は video-audio.js、任意のタブ映像は video-motion.js、PC 版は pc/audio.py の FFmpeg で 30 fps・32×20 の輝度差を用意。src/transcribe/motion.js が ADTOF と照合し、score.js 経由で通常版と外出先の両方に適用。打音の候補がない時刻には追加しない。kit-view.js で位置指定・試聴。動画・見本画像・位置は永続保存しない。
 - src/transcribe/cameras.js が構図を 5 fps で比較し、再登場した画角をまとめる（最大24種類）。PC 版の pc/cameras.mjs も同じ処理。tom-pitch.js で繰り返し鳴るタムの音高を調べ、motion.js で画角別に動きと照合。score.js は音声だけの譜面と音符の位置・種類を比較して変更小節を返す。
 - 合成テスト動画での結果を実演動画の精度として扱わない。上の曲集の数値は音声単独のもの。
+
+## ゲーム作りの前に読む
+
+新しい遊びの企画や、遊びの内容を変える改修を始める前に、次のガイドの最新版を取得して全文を読む。不具合の修正や文言の直しだけなら不要。
+
+https://raw.githubusercontent.com/tatsuya0726/game-dev-guide/main/README.md
+
+- 使う仕掛け1〜3個と理由を短く伝えてから作り始める。
+- 取得できないときは、読めたことにせず所有者に伝える。
+- 参考資料であり、所有者のその回の指示と、このリポジトリの仕様・引継ぎ・既存の決まりを優先する。
